@@ -1,7 +1,9 @@
+import dataclasses
 import json
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from vexel_ci.conformance import LocalFiles, check_repository, report
@@ -85,6 +87,15 @@ class ConformanceTest(unittest.TestCase):
         path = self.root / ".github/workflows/ci.yml"
         path.write_text(path.read_text().replace("Vexel-Studios/ci-actions/", "Vexel-Studios/ci-runners/.github/actions/"))
         self.assertEqual(self.findings(), [])
+
+    def test_the_previous_vite_plus_is_a_warning_while_a_standard_names_one(self):
+        moving = dataclasses.replace(TOOLS, vite_plus_previous="1.7.0")
+        self.write("package.json", json.dumps(package(devDependencies={**package()["devDependencies"], "vite-plus": "1.7.0"})))
+        with mock.patch.dict(STANDARDS, {LATEST: moving}):
+            upgrade = [f for f in self.findings() if f.rule == "toolchain.upgrade"]
+            self.assertEqual([(f.warning, TOOLS.vite_plus in f.message) for f in upgrade], [(True, True)])
+            self.assertEqual(self.rules(), set())
+            self.assertEqual(conformance_main(["--root", str(self.root), "--strict"]), 0)
 
     def test_vite_plus_1_7_0_fails_now_that_every_consumer_has_moved(self):
         self.write("package.json", json.dumps(package(devDependencies={**package()["devDependencies"], "vite-plus": "1.7.0"})))
