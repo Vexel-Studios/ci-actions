@@ -1,7 +1,9 @@
+import dataclasses
 import json
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from vexel_ci.conformance import LocalFiles, check_repository, report
@@ -86,17 +88,25 @@ class ConformanceTest(unittest.TestCase):
         path.write_text(path.read_text().replace("Vexel-Studios/ci-actions/", "Vexel-Studios/ci-runners/.github/actions/"))
         self.assertEqual(self.findings(), [])
 
-    def test_the_previous_vite_plus_is_a_warning_while_consumers_move(self):
-        self.write("package.json", json.dumps(package(devDependencies={**package()["devDependencies"], "vite-plus": TOOLS.vite_plus_previous})))
-        upgrade = [f for f in check_repository(LocalFiles(self.root))[1] if f.rule == "toolchain.upgrade"]
-        self.assertEqual([(f.warning, TOOLS.vite_plus in f.message) for f in upgrade], [(True, True)])
-        self.assertEqual(self.rules(), set())
+    def test_the_previous_vite_plus_is_a_warning_while_a_standard_names_one(self):
+        moving = dataclasses.replace(TOOLS, vite_plus_previous="1.7.0")
+        self.write("package.json", json.dumps(package(devDependencies={**package()["devDependencies"], "vite-plus": "1.7.0"})))
+        with mock.patch.dict(STANDARDS, {LATEST: moving}):
+            upgrade = [f for f in self.findings() if f.rule == "toolchain.upgrade"]
+            self.assertEqual([(f.warning, TOOLS.vite_plus in f.message) for f in upgrade], [(True, True)])
+            self.assertEqual(self.rules(), set())
+            self.assertEqual(conformance_main(["--root", str(self.root), "--strict"]), 0)
+
+    def test_vite_plus_1_7_0_fails_now_that_every_consumer_has_moved(self):
+        self.write("package.json", json.dumps(package(devDependencies={**package()["devDependencies"], "vite-plus": "1.7.0"})))
+        self.assertEqual({f.rule for f in self.findings()}, {"toolchain.vite-plus"})
+        self.assertEqual(conformance_main(["--root", str(self.root), "--strict"]), 1)
 
     def test_tool_versions_must_be_exact_pins_of_the_standard(self):
         cases = {
             "toolchain.bun": package(packageManager="bun@1.4.4"),
             "toolchain.vite-plus": package(devDependencies={**package()["devDependencies"], "vite-plus": "1.6.0"}),
-            "toolchain.vite-plus (range)": package(devDependencies={**package()["devDependencies"], "vite-plus": f"^{TOOLS.vite_plus_previous}"}),
+            "toolchain.vite-plus (range)": package(devDependencies={**package()["devDependencies"], "vite-plus": f"^{TOOLS.vite_plus}"}),
             "toolchain.code-style": package(devDependencies={**package()["devDependencies"], "@vexel-studios/code-style": "github:Vexel-Studios/code-style#v1.0.3"}),
             "toolchain.turbo": package(catalog={"turbo": "2.11.7"}),
             "toolchain.task-runner": package(scripts={"test": "vp run -r test"}),
