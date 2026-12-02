@@ -25,10 +25,9 @@ class Toolchain:
 
 
 STANDARDS = {
-    # 23 November 2026; vite-plus 1.8.0 (tsrs 7.1.0-beta.tsrs4) since 26 November 2026 (Levi's approval, relayed by the lead).
-    "1": Toolchain(
-        bun="1.4.5", node_major="24", vite_plus="1.8.0", code_style="1.0.4", turbo="2.11.10", vite_plus_previous="1.7.0"
-    ),
+    # 23 November 2026; vite-plus 1.8.0 (tsrs 7.1.0-beta.tsrs4) since 26 November 2026 (Levi's approval, relayed by the lead),
+    # with 1.7.0 a warning until every consumer had moved (2 December 2026).
+    "1": Toolchain(bun="1.4.5", node_major="24", vite_plus="1.8.0", code_style="1.0.4", turbo="2.11.10"),
 }
 LATEST = "1"
 
