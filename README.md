@@ -44,7 +44,7 @@ A runner of the group (in the consumer's own organization) that carries every on
 the pool. `heavy` and `light` are the `runs-on` values of the two kinds of job, each with its route label first.
 `blacksmith_daily_minutes` is the daily overflow budget in 2 vCPU minutes; without it the repository never
 overflows. The App behind `client-id` and `private-key` needs organization self-hosted runners read and Actions
-read. Give the route its own read-only App (organization self-hosted runners read, Actions read; repository settings `VEXEL_CI_ROUTE_CLIENT_ID` and `VEXEL_CI_ROUTE_PRIVATE_KEY`), not the App that merges: the router job runs in every run, and a job's runner receives every secret the job names. The template falls back to the merge App until the route App exists; conformance warns about that (`flow.route-key`, a warning that fails no strict run). An empty `pool`, a missing token or any error reading GitHub gives empty outputs, and the consumer's
+read. Give the route its own read-only App (organization self-hosted runners read, Actions read; repository settings `VEXEL_CI_ROUTE_CLIENT_ID` and `VEXEL_CI_ROUTE_PRIVATE_KEY`), not the App that merges: the router job runs in every run, and a job's runner receives every secret the job names. Conformance fails a router job that names any other private key (`flow.route-key`; a warning until 2 December 2026, while consumers got their route Apps). An empty `pool`, a missing token or any error reading GitHub gives empty outputs, and the consumer's
 `CI_RUNS_ON` and `CI_LIGHT_RUNS_ON` variables decide.
 
 A pool may also reserve small runners for short jobs (a closing job, a quick check): `"small": ["pool-small",
@@ -66,7 +66,10 @@ Releases are tagged `v1.0.0`, `v1.0.1`, ... (never moved), and the major tag `v1
 Only the repository's administrators can create, move or delete `v*` tags (a tag ruleset). The actions these
 actions use are pinned by commit SHA.
 
-A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`).
+A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`). One
+exception: a rule that shipped as a warning (`WARNING_RULES` in `vexel_ci/conformance.py`, so it fails no strict run)
+may turn strict within `v1` once every consumer passes it, checked against each consumer's integration branch
+before `v1` moves. `flow.route-key` turned strict that way in v1.8.0 (2 December 2026).
 
 ## Development
 
