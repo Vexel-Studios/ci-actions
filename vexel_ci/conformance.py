@@ -72,9 +72,9 @@ RULES = {
     "cost.closing-job": "Merge and blocked run in the closing job, or in a job that exists only in merge runs",
 }
 # Rules reported as warnings: they show in the report and as annotations but fail no strict run, so a
-# repository can move at its own pace (flow.route-key: until each repository has its route App;
-# toolchain.upgrade: until each repository is on the standard's new tool version).
-WARNING_RULES = frozenset({"flow.route-key", "toolchain.upgrade"})
+# repository can move at its own pace (toolchain.upgrade: until each repository is on the standard's new
+# tool version). flow.route-key was one until every consumer had its route App (2 December 2026).
+WARNING_RULES = frozenset({"toolchain.upgrade"})
 TYPESCRIPT_ONLY = {
     "toolchain.bun", "toolchain.vite-plus", "toolchain.upgrade", "toolchain.code-style", "toolchain.turbo", "toolchain.task-runner",
     "toolchain.vite-config",
@@ -335,8 +335,8 @@ def check_workflows(
             findings.append(Finding("cost.closing-job", f"Job `{job.name}` runs merge-request {' and '.join(merges)} on its own; fold it into the closing job"))
 
     # A job's runner receives every secret the job references, whatever a step's `if:` says, so the
-    # App's write key must not appear in a job that runs in every run (beyond the router, which the
-    # route needs it for).
+    # App's write key must not appear in a job that runs in every run (beyond the router, whose key
+    # flow.route-key below limits to the read-only route App's).
     # The router holds its key in every run, on a third-party runner: a read-only route App's key, not
     # the merge App's, which can write contents and merge.
     if router_job is not None:
