@@ -66,7 +66,10 @@ Releases are tagged `v1.0.0`, `v1.0.1`, ... (never moved), and the major tag `v1
 Only the repository's administrators can create, move or delete `v*` tags (a tag ruleset). The actions these
 actions use are pinned by commit SHA.
 
-A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`).
+A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`). One
+exception: a rule that shipped as a warning (`WARNING_RULES` in `vexel_ci/conformance.py`, so it fails no strict run)
+may turn strict within `v1` once every consumer passes it, checked against each consumer's integration branch
+before `v1` moves. `flow.route-key` turned strict that way in v1.8.0 (2 December 2026).
 
 ## Development
 
