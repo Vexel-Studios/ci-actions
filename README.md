@@ -69,8 +69,8 @@ actions use are pinned by commit SHA.
 A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`). One
 exception: a rule that shipped as a warning (`WARNING_RULES` in `vexel_ci/conformance.py`, so it fails no strict run)
 may turn strict within `v1` once every consumer passes it, checked against each consumer's integration branch
-before `v1` moves. `flow.route-key` turned strict that way in v1.8.0 (2 December 2026).
-`tests.no-retry` (no test retries, v1.10.0, 12 December 2026) is a warning now.
+before `v1` moves. `flow.route-key` turned strict that way in v1.8.0 (2 December 2026), and
+`tests.no-retry` in v1.11.0 (12 December 2026).
 
 ## Development
 

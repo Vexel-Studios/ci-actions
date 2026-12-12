@@ -74,9 +74,9 @@ RULES = {
 }
 # Rules reported as warnings: they show in the report and as annotations but fail no strict run, so a
 # repository can move at its own pace (toolchain.upgrade: until each repository is on the standard's new
-# tool version; tests.no-retry: new on 12 December 2026, a warning first as README.md's "Versions" asks).
-# flow.route-key was one until every consumer had its route App (2 December 2026).
-WARNING_RULES = frozenset({"toolchain.upgrade", "tests.no-retry"})
+# tool version). flow.route-key was one until every consumer had its route App (2 December 2026), and
+# tests.no-retry for one release, since every consumer already passed it (12 December 2026).
+WARNING_RULES = frozenset({"toolchain.upgrade"})
 TYPESCRIPT_ONLY = {
     "toolchain.bun", "toolchain.vite-plus", "toolchain.upgrade", "toolchain.code-style", "toolchain.turbo", "toolchain.task-runner",
     "toolchain.vite-config",

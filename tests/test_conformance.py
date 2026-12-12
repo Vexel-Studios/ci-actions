@@ -231,8 +231,8 @@ class ConformanceTest(unittest.TestCase):
                      "      - name: Decide what this run covers\n        id: scope\n        run: ./select-mode.sh")
         self.assertEqual(self.rules(), set())
 
-    def retry_warnings(self):
-        return [finding.message for finding in self.findings() if finding.rule == "tests.no-retry" and finding.warning]
+    def retries(self):
+        return [finding.message for finding in self.findings() if finding.rule == "tests.no-retry" and not finding.warning]
 
     def test_every_way_to_run_a_failed_test_again_is_reported(self):
         run = "        run: bun x turbo run test\n"
@@ -253,11 +253,11 @@ class ConformanceTest(unittest.TestCase):
         }.items():
             with self.subTest(name):
                 self.edit_ci(run, step)
-                self.assertEqual(len(self.retry_warnings()), 1, self.retry_warnings())
+                self.assertEqual(len(self.retries()), 1, self.retries())
                 ci.write_text(template)
         with self.subTest("a job that may fail"):
             self.edit_ci("\n  tests:\n", "\n  tests:\n    continue-on-error: true\n")
-            self.assertEqual(len(self.retry_warnings()), 1)
+            self.assertEqual(len(self.retries()), 1)
             ci.write_text(template)
         for path, text in {
             ".github/scripts/run-tests.sh": "#!/usr/bin/env bash\nbunx vitest run --retry 3\n",
@@ -268,7 +268,7 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(path):
                 before = (self.root / path).read_text() if (self.root / path).exists() else None
                 self.write(path, text)
-                self.assertEqual(len(self.retry_warnings()), 1)
+                self.assertEqual(len(self.retries()), 1)
                 self.write(path, before or "")
 
     def test_retries_that_run_no_test_are_fine(self):
