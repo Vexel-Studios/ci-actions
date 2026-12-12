@@ -85,16 +85,17 @@ TYPESCRIPT_ONLY = {
 }
 # A Blacksmith runner label anywhere in a text; the number is its vCPUs.
 BLACKSMITH_SIZE = re.compile(r"blacksmith-(\d+)vcpu")
-# A command that runs tests: Vitest, Playwright, CTest, `bun test`, `vp test`, or a package script or Turbo
-# task named `test` or `test:<name>`.
+# A command that runs tests: Vitest, Playwright, CTest, `<tool> test`, or a package script or Turbo task named
+# `test` or `test:<name>`.
 TEST_COMMAND = re.compile(
-    r"\b(?:vitest|ctest|playwright test|(?:bun|vp) test)(?![\w.-])"
+    r"\b(?:vitest|ctest|playwright test|(?:bun|vp|npm|pnpm|yarn) test)(?![\w.-])"
     r"|\b(?:turbo|bun|npm|pnpm|yarn|vp)\s+run\s+(?:[^\s|;&]+\s+)*test(?::[\w:-]+)?(?![\w./-])"
 )
-# Options that run a failed test again: Vitest's --retry, Playwright's --retries (0 is off), CTest's two.
-RETRY_OPTION = re.compile(r"--retr(?:y|ies)\b(?![= ]0(?!\d))|--repeat[= ]until-pass|--rerun-failed\b")
-# What runs a whole command again: a script or function named after it (retry-on-hang.sh), or `until`.
-RETRY_WRAPPER = re.compile(r"retr(?:y|ies)|\buntil\s", re.IGNORECASE)
+# Options that run a failed test again: Vitest's --retry, Playwright's --retries (0 is off), CTest's three. CTest's
+# until-fail is no retry: it repeats a passing test to find a flake.
+RETRY_OPTION = re.compile(r"--retr(?:y|ies)\b(?![= ]0(?!\d))|--repeat[= ](?:until-pass|after-timeout)|--rerun-failed\b")
+# What runs a whole command again: a script or function named after it (retry-on-hang.sh), or a loop on its result.
+RETRY_WRAPPER = re.compile(r"retr(?:y|ies)|\b(?:until|while\s+!)\s", re.IGNORECASE)
 TEST_CONFIG = re.compile(r"^(?:vitest|vite|playwright)\.config\.[cm]?[jt]s$")
 CONFIG_RETRY = re.compile(r"\bretr(?:y|ies)\s*:(?!\s*0(?!\d))")
 EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
@@ -398,11 +399,17 @@ def check_workflows(
 
 
 def reruns_tests(command_lines: str) -> bool:
-    """Whether a command in a shell text runs tests with a retry option or inside a retry wrapper."""
-    for command in re.split(r"[\n;|&]+", re.sub(r"\\\n\s*", " ", command_lines)):
-        test = TEST_COMMAND.search(command)
-        if test and (RETRY_OPTION.search(command) or RETRY_WRAPPER.search(command[:test.start()])):
+    """Whether a shell text runs tests with a retry option, in a retry wrapper, or again after they failed.
+
+    A `for` loop around tests is not reported: it may as well run each package's tests once.
+    """
+    for line in re.sub(r"\\\n\s*", " ", command_lines).splitlines():
+        if sum(bool(TEST_COMMAND.search(part)) for part in line.split("||")) > 1:  # bun run test || bun run test
             return True
+        for command in re.split(r"[;|&]+", line):
+            test = TEST_COMMAND.search(command)
+            if test and (RETRY_OPTION.search(command) or RETRY_WRAPPER.search(command[:test.start()])):
+                return True
     return False
 
 
