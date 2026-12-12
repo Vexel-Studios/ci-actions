@@ -63,6 +63,7 @@ RULES = {
     "flow.light-tests": "Light runs check the affected packages (turbo --affected) and changed tests (--changed)",
     "flow.light-tests-scope": "Light runs test only the touched packages (turbo --filter=[base])",
     "flow.tests-job": "Full runs test in a job of their own on the heavy route, apart from the other checks",
+    "tests.no-retry": "Tests run once: no retry option, retry wrapper or continue-on-error around a test command",
     "runners.routed": "Every CI job takes its runner from the route",
     "runners.blacksmith-2vcpu": "Blacksmith only at 2 vCPU",
     "runners.no-fixed-blacksmith": "No job is fixed to Blacksmith",
@@ -73,8 +74,9 @@ RULES = {
 }
 # Rules reported as warnings: they show in the report and as annotations but fail no strict run, so a
 # repository can move at its own pace (toolchain.upgrade: until each repository is on the standard's new
-# tool version). flow.route-key was one until every consumer had its route App (2 December 2026).
-WARNING_RULES = frozenset({"toolchain.upgrade"})
+# tool version; tests.no-retry: new on 12 December 2026, a warning first as README.md's "Versions" asks).
+# flow.route-key was one until every consumer had its route App (2 December 2026).
+WARNING_RULES = frozenset({"toolchain.upgrade", "tests.no-retry"})
 TYPESCRIPT_ONLY = {
     "toolchain.bun", "toolchain.vite-plus", "toolchain.upgrade", "toolchain.code-style", "toolchain.turbo", "toolchain.task-runner",
     "toolchain.vite-config",
@@ -83,6 +85,18 @@ TYPESCRIPT_ONLY = {
 }
 # A Blacksmith runner label anywhere in a text; the number is its vCPUs.
 BLACKSMITH_SIZE = re.compile(r"blacksmith-(\d+)vcpu")
+# A command that runs tests: Vitest, Playwright, CTest, `bun test`, `vp test`, or a package script or Turbo
+# task named `test` or `test:<name>`.
+TEST_COMMAND = re.compile(
+    r"\b(?:vitest|ctest|playwright test|(?:bun|vp) test)(?![\w.-])"
+    r"|\b(?:turbo|bun|npm|pnpm|yarn|vp)\s+run\s+(?:[^\s|;&]+\s+)*test(?::[\w:-]+)?(?![\w./-])"
+)
+# Options that run a failed test again: Vitest's --retry, Playwright's --retries (0 is off), CTest's two.
+RETRY_OPTION = re.compile(r"--retr(?:y|ies)\b(?![= ]0(?!\d))|--repeat[= ]until-pass|--rerun-failed\b")
+# What runs a whole command again: a script or function named after it (retry-on-hang.sh), or `until`.
+RETRY_WRAPPER = re.compile(r"retr(?:y|ies)|\buntil\s", re.IGNORECASE)
+TEST_CONFIG = re.compile(r"^(?:vitest|vite|playwright)\.config\.[cm]?[jt]s$")
+CONFIG_RETRY = re.compile(r"\bretr(?:y|ies)\s*:(?!\s*0(?!\d))")
 EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 
 
@@ -383,6 +397,55 @@ def check_workflows(
             findings.append(Finding("flow.tests-job", f"{ci_path} has no job on the heavy route that runs the tests on their own"))
 
 
+def reruns_tests(command_lines: str) -> bool:
+    """Whether a command in a shell text runs tests with a retry option or inside a retry wrapper."""
+    for command in re.split(r"[\n;|&]+", re.sub(r"\\\n\s*", " ", command_lines)):
+        test = TEST_COMMAND.search(command)
+        if test and (RETRY_OPTION.search(command) or RETRY_WRAPPER.search(command[:test.start()])):
+            return True
+    return False
+
+
+def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[str, str], findings: list[Finding]) -> None:
+    """A flaky test is a defect: it is fixed or deleted, never run again until it passes.
+
+    It sees the workflows, .github/scripts, the root package.json's scripts and the root test configs. A
+    package's own Vitest config or a test's own `retry` option is outside the router job's sparse checkout.
+    """
+    def found(where: str, what: str) -> None:
+        findings.append(Finding("tests.no-retry", f"{where} {what}; fix or delete the flaky test instead"))
+
+    for path, text in {**workflows, **scripts}.items():
+        if reruns_tests(_labels_text(text)):
+            found(path, "retries a test command")
+    for path, text in workflows.items():
+        for job in workflow_jobs(_labels_text(text)):
+            if TEST_COMMAND.search(job.body) and re.search(r"^    continue-on-error:\s*(?!false\b)\S", job.body, re.MULTILINE):
+                found(f"{path}: job `{job.name}`", "runs tests with continue-on-error")
+            for step in re.split(r"^ {4,6}- ", job.body, flags=re.MULTILINE):
+                if not TEST_COMMAND.search(step):
+                    continue
+                if re.search(r"^ {6,8}continue-on-error:\s*(?!false\b)\S|^continue-on-error:\s*(?!false\b)\S", step, re.MULTILINE):
+                    found(f"{path}: a step of job `{job.name}`", "runs tests with continue-on-error")
+                if re.search(r"^\s*uses:\s*\S*retry", step, re.MULTILINE):
+                    found(f"{path}: a step of job `{job.name}`", "runs tests through a retry action")
+
+    try:
+        package = json.loads(files.read("package.json") or "{}")
+    except ValueError:
+        package = {}
+    commands = package.get("scripts") if isinstance(package, dict) else None
+    for name, command in (commands or {}).items():
+        if reruns_tests(str(command)):
+            found(f"Root script `{name}`", "retries a test command")
+    for name in files.listdir(""):
+        if TEST_CONFIG.match(name):
+            # Without comments, so a comment about retries does not count.
+            config = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", files.read(name) or "", flags=re.DOTALL)
+            if CONFIG_RETRY.search(config):
+                found(name, "sets a test retry")
+
+
 def _labels_text(text: str) -> str:
     """Workflow text without comments, so a comment about 4 vCPU does not count."""
     return "\n".join(line.split("#", 1)[0] if not line.lstrip().startswith("#") else "" for line in text.splitlines())
@@ -452,8 +515,9 @@ def check_repository(files: Files, remote: Callable[[list[Finding]], None] | Non
             workflows[f".github/workflows/{name}"] = files.read(f".github/workflows/{name}") or ""
     if kind == "typescript":
         check_toolchain(files, toolchain, workflows, findings)
-    scripts = "\n".join(files.read(f".github/scripts/{name}") or "" for name in files.listdir(".github/scripts"))
-    check_workflows(workflows, scripts, ci_path, router, kind, findings, toolchain.node_major, global_env(files.read("turbo.json")))
+    scripts = {f".github/scripts/{name}": files.read(f".github/scripts/{name}") or "" for name in files.listdir(".github/scripts")}
+    check_test_retries(files, workflows, scripts, findings)
+    check_workflows(workflows, "\n".join(scripts.values()), ci_path, router, kind, findings, toolchain.node_major, global_env(files.read("turbo.json")))
     if remote is not None:
         remote(findings)
     # One finding per rule and message: a workflow that sets Node 22 in four jobs is one problem.

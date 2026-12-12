@@ -231,6 +231,59 @@ class ConformanceTest(unittest.TestCase):
                      "      - name: Decide what this run covers\n        id: scope\n        run: ./select-mode.sh")
         self.assertEqual(self.rules(), set())
 
+    def retry_warnings(self):
+        return [finding.message for finding in self.findings() if finding.rule == "tests.no-retry" and finding.warning]
+
+    def test_every_way_to_run_a_failed_test_again_is_reported(self):
+        run = "        run: bun x turbo run test\n"
+        ci = self.root / ".github/workflows/ci.yml"
+        template = ci.read_text()
+        for name, step in {
+            "a retry flag": "        run: bun x vp test run --retry=2\n",
+            "Playwright's flag over two lines": "        run: |\n          bun x playwright test \\\n            --retries 2\n",
+            "CTest": "        run: ctest --preset release --repeat until-pass:3\n",
+            "a wrapper script": "        run: bash .github/scripts/retry-on-hang.sh 12 bun run test --concurrency=2\n",
+            "a loop": "        run: until bun run test:e2e; do sleep 5; done\n",
+            "a retry action": "        uses: nick-fields/retry@v3\n        with:\n          command: bun run test\n",
+            "a step that may fail": "        continue-on-error: true\n" + run,
+            "a step that may fail on some runners": "        continue-on-error: ${{ runner.os == 'Windows' }}\n" + run,
+        }.items():
+            with self.subTest(name):
+                self.edit_ci(run, step)
+                self.assertEqual(len(self.retry_warnings()), 1, self.retry_warnings())
+                ci.write_text(template)
+        with self.subTest("a job that may fail"):
+            self.edit_ci("\n  tests:\n", "\n  tests:\n    continue-on-error: true\n")
+            self.assertEqual(len(self.retry_warnings()), 1)
+            ci.write_text(template)
+        for path, text in {
+            ".github/scripts/run-tests.sh": "#!/usr/bin/env bash\nbunx vitest run --retry 3\n",
+            "package.json": json.dumps(package(scripts={"test": "turbo run test", "test:ci": "vitest run --retry=1"})),
+            "vitest.config.ts": "export default defineConfig({ test: { retry: process.env.CI ? 2 : 0 } })\n",
+            "playwright.config.ts": "export default defineConfig({\n  retries: 1,\n})\n",
+        }.items():
+            with self.subTest(path):
+                before = (self.root / path).read_text() if (self.root / path).exists() else None
+                self.write(path, text)
+                self.assertEqual(len(self.retry_warnings()), 1)
+                self.write(path, before or "")
+
+    def test_retries_that_run_no_test_are_fine(self):
+        # Forms the consumers use: downloads and polls that retry, retries turned off, tests of retry code.
+        self.edit_ci("        run: bun x turbo run test\n", "\n".join((
+            "        run: |",
+            "          curl --fail --retry 3 --retry-all-errors -o tool.tgz https://example.com/tool.tgz",
+            "          until test -s ready; do sleep 1; done",
+            "          bun x turbo run test  # no retry: a flaky test is a defect",
+            "          bun x vitest run --retry=0 test/retry-policy.test.ts",
+            "          bun x turbo run test --filter=@example/retry",
+            "      - name: Publish the report",
+            "        continue-on-error: true",
+            "        run: bun run publish-report", "",
+        )))
+        self.write("playwright.config.ts", "// No retries: 2 would hide a flaky test.\nexport default defineConfig({ retries: 0 })\n")
+        self.assertEqual(self.findings(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
