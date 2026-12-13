@@ -83,6 +83,14 @@ class ConformanceTest(unittest.TestCase):
         self.write(".github/workflows/deploy.yml", "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n      - uses: actions/setup-node@v7\n        with:\n          node-version: ${{ env.NODE }}\n")
         self.assertEqual(self.findings(), [])
 
+    def test_a_named_node_version_is_checked_against_the_declared_standard(self):
+        deploy = "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n      - uses: actions/setup-node@v7\n        with:\n          node-version: %s\n"
+        for standard, node, rules in (("1", "24", set()), ("1", "26", {"toolchain.node"}), ("2", "26", set()), ("2", "24", {"toolchain.node"})):
+            with self.subTest(standard=standard, node=node):
+                self.write(".github/vexel-ci.json", json.dumps({"standard": standard, "kind": "typescript"}))
+                self.write(".github/workflows/deploy.yml", deploy % node)
+                self.assertEqual(self.rules(), rules)
+
     def test_the_old_ci_runners_paths_still_conform_while_consumers_move(self):
         path = self.root / ".github/workflows/ci.yml"
         path.write_text(path.read_text().replace("Vexel-Studios/ci-actions/", "Vexel-Studios/ci-runners/.github/actions/"))

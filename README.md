@@ -16,7 +16,7 @@ any pool: runner groups, labels and budgets reach the actions as inputs.
 | `Vexel-Studios/ci-actions/route@v1` | Picks the heavy and light `runs-on` values: the self-hosted pool given in `pool`, or Blacksmith's 2 vCPU runner as overflow for light jobs within a daily budget. Never fails the run |
 | `Vexel-Studios/ci-actions/merge-request@v1` | The `ci:merge` flow: `merge` the tested head as the repository's App with the SHA pinned, `blocked`, `reset`, `abort`, and `check-base`, the stale merge-ref guard |
 | `Vexel-Studios/ci-actions/complete@v1` | The closing job's verdict and summary, and the record that makes a later push of the same tree `verified` |
-| `Vexel-Studios/ci-actions/setup@v1` | Bun from `packageManager`, the standard's Node, a frozen install with or without the advisory scan |
+| `Vexel-Studios/ci-actions/setup@v1` | Bun from `packageManager`, the Node of the standard the repository declares, a frozen install with or without the advisory scan |
 | `Vexel-Studios/ci-actions/turbo-cache@v1` | Connects turbo to a remote cache: read and write on pull requests and integration pushes, write only elsewhere |
 | `Vexel-Studios/ci-actions/verify-cache-hit@v1` | Reruns one remote cache hit for real and fails when it does not reproduce |
 | `Vexel-Studios/ci-actions/conformance@v1` | Reports where the repository differs from the standard version it declares in `.github/vexel-ci.json` |
@@ -65,6 +65,11 @@ Releases are tagged `v1.0.0`, `v1.0.1`, ... (never moved), and the major tag `v1
 
 Only the repository's administrators can create, move or delete `v*` tags (a tag ruleset). The actions these
 actions use are pinned by commit SHA.
+
+A new standard version (`STANDARDS` in `vexel_ci/standard.py`) is a minor release: conformance and the `setup` action
+both follow the version a repository declares in `.github/vexel-ci.json`, so `v1` can move before any consumer does.
+Standard 2 (Node 26) came with v1.12.0. A consumer that pins `setup` or `conformance` by SHA moves those pins to that
+release or later when it declares standard 2: an older `setup` installs Node 24 whatever the manifest says.
 
 A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`). One
 exception: a rule that shipped as a warning (`WARNING_RULES` in `vexel_ci/conformance.py`, so it fails no strict run)

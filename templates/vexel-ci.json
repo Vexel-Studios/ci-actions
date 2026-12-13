@@ -1,5 +1,5 @@
 {
-  "standard": "1",
+  "standard": "2",
   "kind": "typescript",
   "ci_workflow": ".github/workflows/ci.yml",
   "router_job": "preflight",
