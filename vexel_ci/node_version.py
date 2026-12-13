@@ -16,16 +16,20 @@ import os
 import sys
 from pathlib import Path
 
-from .standard import LATEST, MANIFEST_PATH, STANDARDS
+from .standard import MANIFEST_PATH, STANDARDS
+
+# A checkout without a manifest declares nothing. It keeps the first standard's Node for as long as `@v1` lives, so a new
+# standard never moves it.
+WITHOUT_MANIFEST = "1"
 
 
 def declared_node_major(root: Path) -> str:
-    """Node's major version for the standard in the manifest; the latest standard's without a manifest."""
+    """Node's major version for the standard in the manifest; standard 1's without a manifest."""
     try:
         raw = (root / MANIFEST_PATH).read_text(encoding="utf-8")
     except FileNotFoundError:
-        print(f"::warning title=Vexel CI setup::No {MANIFEST_PATH} in the checkout: installing the Node of standard {LATEST}")
-        return STANDARDS[LATEST].node_major
+        print(f"::warning title=Vexel CI setup::No {MANIFEST_PATH} in the checkout: installing the Node of standard {WITHOUT_MANIFEST}")
+        return STANDARDS[WITHOUT_MANIFEST].node_major
     manifest = json.loads(raw)
     version = str(manifest.get("standard", "")) if isinstance(manifest, dict) else ""
     if version not in STANDARDS:

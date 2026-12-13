@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from vexel_ci.node_version import main
-from vexel_ci.standard import LATEST, MANIFEST_PATH, STANDARDS
+from vexel_ci.standard import MANIFEST_PATH
 
 
 class NodeVersionTest(unittest.TestCase):
@@ -31,9 +31,9 @@ class NodeVersionTest(unittest.TestCase):
             with self.subTest(version):
                 self.assertEqual(self.run_main(json.dumps({"standard": version}))[:2], (0, f"version={major}\n"))
 
-    def test_without_a_manifest_the_latest_standards_node_is_installed_with_a_warning(self):
+    def test_a_checkout_without_a_manifest_stays_on_standard_1_with_a_warning(self):
         code, output, printed = self.run_main(None)
-        self.assertEqual((code, output), (0, f"version={STANDARDS[LATEST].node_major}\n"))
+        self.assertEqual((code, output), (0, "version=24\n"))
         self.assertIn("::warning", printed)
 
     def test_a_manifest_without_a_known_standard_fails_the_step(self):

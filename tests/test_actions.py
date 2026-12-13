@@ -63,6 +63,7 @@ class ActionFilesTest(unittest.TestCase):
     def test_setup_installs_the_declared_standards_node_unless_a_version_is_given(self):
         text = (ROOT / "setup/action.yml").read_text(encoding="utf-8")
         self.assertRegex(text, r"  node-version:\n(?:    .*\n)*?    default: ''\n")
+        self.assertIn("      id: node\n      if: inputs.node-version == ''\n", text)
         self.assertIn("node-version: ${{ inputs.node-version || steps.node.outputs.version }}", text)
 
     def test_the_scope_actions_documented_defaults_are_the_modules(self):
