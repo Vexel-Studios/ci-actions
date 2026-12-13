@@ -1,17 +1,17 @@
 name: Vexel CI setup
 description: >-
-  Install the repository's pinned Bun (from package.json's packageManager) and the standard's Node,
-  then the dependencies with a frozen lockfile; vite-plus (vp), Turbo and the code-style package
+  Install the repository's pinned Bun (from package.json's packageManager) and the Node of the standard it
+  declares, then the dependencies with a frozen lockfile; vite-plus (vp), Turbo and the code-style package
   come with them. On a self-hosted runner with a persistent Bun cache the install is warm; overflow
   runs on Blacksmith install cold.
 
 inputs:
   node-version:
     description: >-
-      Node's major version. The standard's (vexel_ci/standard.py, node_major); a repository changes
-      it only as a recorded deviation.
+      Node's major version, only for a recorded deviation. Empty installs the Node of the standard
+      that the repository declares in .github/vexel-ci.json (vexel_ci/standard.py, node_major).
     required: false
-    default: '24'
+    default: ''
   bun-version-file:
     description: The file setup-bun reads Bun's version from.
     required: false
@@ -66,10 +66,18 @@ runs:
       with:
         bun-version-file: ${{ inputs.bun-version-file }}
 
+    - name: Read the declared standard's Node version
+      id: node
+      if: inputs.node-version == ''
+      shell: bash
+      env:
+        VEXEL_CI_ROOT: ${{ github.action_path }}/..
+      run: python3 -I "$VEXEL_CI_ROOT/run.py" vexel_ci.node_version
+
     - name: Install Node.js
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: ${{ inputs.node-version }}
+        node-version: ${{ inputs.node-version || steps.node.outputs.version }}
 
     # Without the scan, the install reads a copy of bunfig.toml without its [install.security]
     # section (Bun has no flag or variable that turns the scanner off); every other setting stays.

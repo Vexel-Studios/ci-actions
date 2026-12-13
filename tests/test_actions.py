@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 
 from vexel_ci.scope import ScopeSettings
-from vexel_ci.standard import LATEST, STANDARDS
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = sorted(ROOT.glob("*/action.yml"))
@@ -61,10 +60,11 @@ class ActionFilesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Routing off", result.stdout)
 
-    def test_setup_installs_the_standards_node(self):
+    def test_setup_installs_the_declared_standards_node_unless_a_version_is_given(self):
         text = (ROOT / "setup/action.yml").read_text(encoding="utf-8")
-        default = re.search(r"  node-version:\n(?:    .*\n)*?    default: '(\d+)'", text).group(1)
-        self.assertEqual(default, STANDARDS[LATEST].node_major)
+        self.assertRegex(text, r"  node-version:\n(?:    .*\n)*?    default: ''\n")
+        self.assertIn("      id: node\n      if: inputs.node-version == ''\n", text)
+        self.assertIn("node-version: ${{ inputs.node-version || steps.node.outputs.version }}", text)
 
     def test_the_scope_actions_documented_defaults_are_the_modules(self):
         text = (ROOT / "scope/action.yml").read_text(encoding="utf-8")

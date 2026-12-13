@@ -1,4 +1,4 @@
-# Vexel CI standard v1: the CI workflow of a TypeScript consumer.
+# Vexel CI standard: the CI workflow of a TypeScript consumer.
 #
 # Copy it to .github/workflows/ci.yml with .github/vexel-ci.json beside it, then add the
 # repository's own checks to `light` and `quality` and its own full-run jobs (builds, e2e) to the
