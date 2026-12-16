@@ -417,7 +417,7 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
     """A flaky test is a defect: it is fixed or deleted, never run again until it passes.
 
     It sees the workflows, .github/scripts, the root package.json's scripts and the root test configs. A
-    package's own Vitest config or a test's own `retry` option is outside the router job's sparse checkout.
+    package's own Vitest config or a test's own `retry` option is not read.
     """
     def found(where: str, what: str) -> None:
         findings.append(Finding("tests.no-retry", f"{where} {what}; fix or delete the flaky test instead"))
