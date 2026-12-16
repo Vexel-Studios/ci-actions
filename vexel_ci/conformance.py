@@ -367,7 +367,7 @@ def check_workflows(
 
     for job in jobs:
         if "CI_ROUTER_RUNS_ON" in job.runs_on and job.name != router and not re.search(r"^\s+action: reset\s*$", job.body, re.MULTILINE):
-            findings.append(Finding("cost.router-only", f"Job `{job.name}` runs on CI_ROUTER_RUNS_ON (Blacksmith): run it on the light route"))
+            findings.append(Finding("cost.router-only", f"Job `{job.name}` runs on CI_ROUTER_RUNS_ON: run it on the light route"))
         elif job.name != router and job.runs_on and "CI_ROUTER_RUNS_ON" not in job.runs_on and f"needs.{router}.outputs." not in job.runs_on and "inputs." not in job.runs_on:
             findings.append(Finding("runners.routed", f"Job `{job.name}` does not take its runner from the route ({job.runs_on})"))
 
@@ -564,7 +564,7 @@ def remote_checks(api: GitHubApi, repository: str) -> Callable[[list[Finding]], 
                 raise
             if any(size != "2" for size in BLACKSMITH_SIZE.findall(value)):
                 findings.append(Finding("runners.blacksmith-2vcpu", f"Variable {variable} is {value}"))
-            # Only the router may sit on Blacksmith by default; the other jobs reach it as overflow.
+            # Only the router may sit on Blacksmith; the other jobs reach it as overflow, where that is on.
             if variable != "CI_ROUTER_RUNS_ON" and "blacksmith-" in value:
                 findings.append(Finding("runners.no-fixed-blacksmith", f"Variable {variable} is {value}: the pool's labels, not Blacksmith"))
 
