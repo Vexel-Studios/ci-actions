@@ -4,7 +4,7 @@ description: >-
   .github/vexel-ci.json (vexel_ci/conformance.py, README.md): tool versions,
   runner routing, Blacksmith sizes, the required jobs and labels. It writes the report to the job
   summary and a warning per violation; with strict it fails the step too. Run it in the router job
-  after a checkout that includes the root files and .github (a sparse checkout of .github has both).
+  after a checkout that includes the root files and .github.
 
 inputs:
   strict:

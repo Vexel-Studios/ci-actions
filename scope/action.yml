@@ -1,7 +1,7 @@
 name: Vexel CI scope
 description: >-
   Decide what this run covers, without a dependency install (vexel_ci/scope.py, README.md): full, light or verified, and what the change touches. Run it in the router job after
-  a checkout of the run's commit (a sparse one is enough; it reads the source tree's hash). It never
+  a checkout of the run's commit (it reads the source tree's hash, not the files). It never
   fails on an API error: a change it cannot list checks every package. An empty glob input keeps
   the default named in its description (ScopeSettings in vexel_ci/scope.py).
 

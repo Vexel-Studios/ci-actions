@@ -80,11 +80,11 @@ jobs:
       light_runs_on: ${{ steps.route.outputs.light-runs-on }}
       small_runs_on: ${{ steps.route.outputs.small-runs-on }}
     steps:
-      # Cone mode always includes the root files (package.json, turbo.json) that conformance reads.
-      - name: Checkout .github
+      # All files, not a sparse checkout: that fetches with blob:none, which leaves the pool runner's kept workspace a
+      # partial clone for every later job.
+      - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          sparse-checkout: .github
           persist-credentials: false
 
       - name: Decide what this run covers
