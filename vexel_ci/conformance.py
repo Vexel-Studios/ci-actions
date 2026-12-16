@@ -352,7 +352,7 @@ def check_workflows(
     # A job's runner receives every secret the job references, whatever a step's `if:` says, so the
     # App's write key must not appear in a job that runs in every run (beyond the router, whose key
     # flow.route-key below limits to the read-only route App's).
-    # The router holds its key in every run, on a third-party runner: a read-only route App's key, not
+    # The router holds its key in every run, on a runner that may be third-party: a read-only route App's key, not
     # the merge App's, which can write contents and merge.
     if router_job is not None:
         keys = set(re.findall(r"\bsecrets\.(\w*PRIVATE_KEY)\b", router_job.body)) - {"VEXEL_CI_ROUTE_PRIVATE_KEY"}
@@ -367,7 +367,7 @@ def check_workflows(
 
     for job in jobs:
         if "CI_ROUTER_RUNS_ON" in job.runs_on and job.name != router and not re.search(r"^\s+action: reset\s*$", job.body, re.MULTILINE):
-            findings.append(Finding("cost.router-only", f"Job `{job.name}` runs on CI_ROUTER_RUNS_ON (Blacksmith): run it on the light route"))
+            findings.append(Finding("cost.router-only", f"Job `{job.name}` runs on CI_ROUTER_RUNS_ON: run it on the light route"))
         elif job.name != router and job.runs_on and "CI_ROUTER_RUNS_ON" not in job.runs_on and f"needs.{router}.outputs." not in job.runs_on and "inputs." not in job.runs_on:
             findings.append(Finding("runners.routed", f"Job `{job.name}` does not take its runner from the route ({job.runs_on})"))
 
@@ -564,7 +564,7 @@ def remote_checks(api: GitHubApi, repository: str) -> Callable[[list[Finding]], 
                 raise
             if any(size != "2" for size in BLACKSMITH_SIZE.findall(value)):
                 findings.append(Finding("runners.blacksmith-2vcpu", f"Variable {variable} is {value}"))
-            # Only the router may sit on Blacksmith by default; the other jobs reach it as overflow.
+            # Only the router may sit on Blacksmith; the other jobs reach it as overflow, where that is on.
             if variable != "CI_ROUTER_RUNS_ON" and "blacksmith-" in value:
                 findings.append(Finding("runners.no-fixed-blacksmith", f"Variable {variable} is {value}: the pool's labels, not Blacksmith"))
 
