@@ -352,7 +352,7 @@ def check_workflows(
     # A job's runner receives every secret the job references, whatever a step's `if:` says, so the
     # App's write key must not appear in a job that runs in every run (beyond the router, whose key
     # flow.route-key below limits to the read-only route App's).
-    # The router holds its key in every run, on a third-party runner: a read-only route App's key, not
+    # The router holds its key in every run, on a runner that may be third-party: a read-only route App's key, not
     # the merge App's, which can write contents and merge.
     if router_job is not None:
         keys = set(re.findall(r"\bsecrets\.(\w*PRIVATE_KEY)\b", router_job.body)) - {"VEXEL_CI_ROUTE_PRIVATE_KEY"}

@@ -133,7 +133,7 @@ class ConformanceTest(unittest.TestCase):
                 # The tests job leaves the heavy route too, so there is no tests job left.
                 {"runners.blacksmith-2vcpu", "runners.no-fixed-blacksmith", "runners.routed", "flow.tests-job"},
             ),
-            # The closing job on the router's Blacksmith runner.
+            # The closing job on the router's runner.
             "closing job on the router": (
                 "    runs-on: ${{ fromJSON(needs.preflight.outputs.small_runs_on",
                 "    runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || needs.preflight.outputs.small_runs_on",

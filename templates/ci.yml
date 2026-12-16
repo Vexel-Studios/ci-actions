@@ -51,8 +51,8 @@ jobs:
           sha: ${{ github.event.pull_request.head.sha }}
           labels: ${{ toJson(github.event.pull_request.labels.*.name) }}
 
-  # The router: it decides the scope, guards a
-  # merge run's base, picks the runners and checks conformance, all without an install.
+  # The router: it decides the scope, guards a merge run's base, picks the runners and checks conformance, all without
+  # an install.
   preflight:
     if: ${{ !((github.event.action == 'labeled' && github.event.label.name != 'ci:full' && github.event.label.name != 'ci:merge') || (github.event.action == 'edited' && !github.event.changes.base) || (github.event.action == 'ready_for_review' && (github.event.sender.type == 'Bot' || contains(github.event.pull_request.labels.*.name, 'ci:merge') || contains(github.event.pull_request.labels.*.name, 'ci:full'))) || (github.event.pull_request.draft && github.event.action != 'labeled')) }}
     runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || vars.CI_LIGHT_RUNS_ON || vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
