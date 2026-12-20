@@ -71,6 +71,67 @@ both follow the version a repository declares in `.github/vexel-ci.json`, so `v1
 Standard 2 (Node 26) came with v1.12.0. A consumer that pins `setup` or `conformance` by SHA moves those pins to that
 release or later when it declares standard 2: an older `setup` installs Node 24 whatever the manifest says.
 
+A standard can ship first as a candidate (`CANDIDATES` in `vexel_ci/standard.py`): a repository that declares it
+is checked and installed as declared, while `LATEST`, the template and a repository without a manifest stay on the
+standard before it. Promoting a candidate is a separate change after consumers have verified it: it moves `LATEST`
+and `templates/vexel-ci.json` to the candidate and drops it from `CANDIDATES`. Declaring a candidate is opt-in, so its
+stricter rules need no new major version.
+
+### Standard 3 (candidate, 20 December 2026)
+
+| Tool | Standard 2 | Standard 3 | Why |
+| --- | --- | --- | --- |
+| Bun (`packageManager`) | 1.4.5 | 1.5.0 | [Bun 1.5](https://bun.com/blog/bun-v1.5): security fixes in the package manager, TLS and HTTP since 1.4.5; `--frozen-lockfile` also fails when a direct dependency is locked outside its range; on Linux only the host's libc build is installed. Breaking for tests: async assertions in `bun test` need an `await` |
+| vite-plus | 1.8.0 | 1.11.1 | [1.11.1](https://github.com/voidzero-dev/vite-plus/releases/tag/v1.11.1) fixes four high-severity issues in `vp`'s own downloads and config reads; depends on Vitest 5.1.2 and vite-plus-core 8.4.4001, bundles Oxlint 1.98.0, Oxfmt 0.83.0 and tsrs 7.1.0-rc.5 |
+| tsrs, where the root package.json or its catalogs pin it | not checked | 7.1.0 | [7.1.0](https://github.com/oxc-project/tsrs/releases/tag/v7.1.0), the first stable release (TypeScript 7.1.2) |
+| Turbo | 2.11.10 | 2.11.17 | [2.11.15–2.11.17](https://github.com/vercel/turborepo/releases/tag/v2.11.17): `--affected` across the whole graph and every Bun copy of a package |
+| Node | 26 | 26 | unchanged |
+| code-style | 1.0.4 | 1.0.4 | unchanged |
+
+Standard 3 also checks the lock (`toolchain.lock-platforms`): every optional (platform) dependency of a locked
+package must be locked at the version that package pins. Bun locks a young release's platform binaries only once they
+pass `minimumReleaseAge`, and leaves the rest out without an error. vite-plus 1.11.1 and tsrs 7.1.0 did this on 19 and
+20 December 2026. A frozen install of such a lock still passes on the Linux runner. On a Mac or Windows machine it
+either gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus 1.8.0's binary under
+vite-plus 1.11.1's JavaScript.
+
+The rule reads the lock; it installs nothing and runs nothing. The candidate was verified on a throwaway copy of
+a consumer repository on Linux: conformance, a native `bun install --frozen-lockfile`, and
+`bun install --frozen-lockfile --os=darwin --cpu=arm64` (and `--os=win32 --cpu=x64`). Those cross-target installs
+show which binaries a Mac or Windows machine resolves from the lock. They do not run those binaries on a Mac or on
+Windows.
+
+It also checks Vitest and the `vite` alias against what vite-plus 1.11.1 depends on (`toolchain.vite-plus-bundle`):
+Vitest where the root package.json pins it (a dependency, the root's catalogs, `overrides` or `resolutions`), and `vite`
+where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.4001`. Pins left at
+standard 2's versions install a second Vite core and a second Vitest.
+
+Moving a repository to standard 3:
+
+1. Set the versions above, Vitest 5.1.2 with the `@vitest/*` packages the repository pins (such as
+   `@vitest/coverage-v8`), the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
+   `"standard": "3"` in `.github/vexel-ci.json`. Use `setup` and `conformance` from the release that adds standard 3
+   or later: an older `setup` fails on a standard it does not know.
+2. Run `bun install`, then conformance (`python3 -I run.py vexel_ci.conformance --root <checkout>`).
+3. A `toolchain.lock-platforms` finding means a release was younger than the repository's `minimumReleaseAge` when
+   the lock was written. Once it has passed the gate, delete the lock entries of the packages the finding names, and
+   lock again. A plain `bun install` or `bun update` keeps the incomplete entries; each package entry is one line under
+   `packages`, such as every line whose value starts with `["vite-plus@`, `["tsrs@`, `["@voidzero-dev/vite-plus` or
+   `["@tsrs/`. To adopt a release before then, a repository may exempt only what its own policy allows: the exact
+   `name@version` of a directly chosen tool it trusts and the platform binaries of that same release, after checking
+   their provenance (one release workflow and commit, with integrity that matches the attestation). Every other
+   dependency, direct or indirect, keeps the age gate and the advisory scanner; no package is exempted by name alone.
+4. Run `vp check --fix --continue-on-error` once, as vite-plus 1.10.0 and 1.11.0 advise. Oxlint 1.98, Oxfmt 0.83
+   and tsrs can report or reformat code that passed before. Commit the formatting on its own.
+5. Note vite-plus's behaviour changes:
+   - Cached `vp run` tasks no longer receive `GITHUB_*`, `*_TOKEN` and most `VP_*` variables (1.9.0).
+   - `vp check`, `vp lint` and `vp fmt` read the `lint` and `fmt` sections of `vite.config.*` as literals. Plugins can
+     no longer add them, and code that runs only inside the Oxlint or Oxfmt process no longer runs (1.10.0, 1.11.1).
+   - A bare `vp lint --no-ignore` now also turns off `.gitignore` and `ignorePatterns` (1.11.0).
+
+The advisory scan stays on for such a change: the scope action marks any change to `bun.lock`, a `package.json`,
+`bunfig.toml` or `patches/` as a dependency change, and `setup` then installs with the scanner.
+
 A change that breaks an input or an output, or a stricter conformance rule, is a new major version (`v2`). One
 exception: a rule that shipped as a warning (`WARNING_RULES` in `vexel_ci/conformance.py`, so it fails no strict run)
 may turn strict within `v1` once every consumer passes it, checked against each consumer's integration branch

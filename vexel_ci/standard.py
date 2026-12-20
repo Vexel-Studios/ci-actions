@@ -22,6 +22,16 @@ class Toolchain:
     # The vite-plus version before `vite_plus`, still accepted with a `toolchain.upgrade` warning while
     # consumers move; empty once every consumer has.
     vite_plus_previous: str = ""
+    # Standalone tsrs, checked where the root package.json's dependencies or catalogs pin it (a repository may
+    # type-check only through vite-plus's own copy); empty: not checked.
+    tsrs: str = ""
+    # Vitest and the `vite` alias (npm:@voidzero-dev/vite-plus-core@...) that this vite-plus depends on: Vitest where the
+    # root package.json pins it (dependencies, catalogs, overrides, resolutions), the alias where overrides or resolutions
+    # pin `vite`. Another version installs a second Vitest or Vite core.
+    vitest: str = ""
+    vite_core: str = ""
+    # The text bun.lock must lock every platform package of each locked package (bun_lock.py).
+    portable_lock: bool = False
 
 
 STANDARDS = {
@@ -31,8 +41,21 @@ STANDARDS = {
     # 13 December 2026 (Levi): Node 26, LTS since 28 October 2026. Node 24 parses a package's whole package.json again for
     # each file imported from it; on 26.15.0 pulse-onboard's test suites took 21% less CPU than on 24.22.2.
     "2": Toolchain(bun="1.4.5", node_major="26", vite_plus="1.8.0", code_style="1.0.4", turbo="2.11.10"),
+    # 20 December 2026, a candidate: Bun 1.5.0 (18 December), vite-plus 1.11.1 (18 December: four high-severity
+    # fixes in vp's own downloads and config reads; tsrs 7.1.0-rc.5, Oxlint 1.98, Oxfmt 0.83, Vitest 5.1.2),
+    # tsrs 7.1.0 (18 December) and Turbo 2.11.17 (17 December: `--affected` fixes for Bun workspaces). A lock
+    # written while a release's platform binaries are inside a consumer's minimumReleaseAge leaves them out
+    # without an error, so this standard also checks the lock (portable_lock).
+    "3": Toolchain(
+        bun="1.5.0", node_major="26", vite_plus="1.11.1", code_style="1.0.4", turbo="2.11.17", tsrs="7.1.0",
+        vitest="5.1.2", vite_core="8.4.4001", portable_lock=True,
+    ),
 }
 LATEST = "2"
+# Standards a repository may declare before they become LATEST: checked and installed as declared, never
+# the default for a repository without a manifest. Promoting one is a separate change: it moves LATEST and the template
+# once consumers have verified the candidate, and drops it from CANDIDATES.
+CANDIDATES = frozenset({"3"})
 
 # A full run that passed uploads an artifact with this prefix and its source tree's hash; a push to
 # the integration branch with the same tree is then `verified` and runs nothing (scope.py, complete.py).

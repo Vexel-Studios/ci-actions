@@ -27,7 +27,7 @@ class NodeVersionTest(unittest.TestCase):
             return code, output.read_text() if output.exists() else "", printed.getvalue()
 
     def test_each_declared_standard_gets_its_own_node(self):
-        for version, major in {"1": "24", "2": "26"}.items():
+        for version, major in {"1": "24", "2": "26", "3": "26"}.items():
             with self.subTest(version):
                 self.assertEqual(self.run_main(json.dumps({"standard": version}))[:2], (0, f"version={major}\n"))
 
