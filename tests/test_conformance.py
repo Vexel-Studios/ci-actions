@@ -167,8 +167,12 @@ class ConformanceTest(unittest.TestCase):
             '    "@voidzero-dev/vite-plus-darwin-arm64": ["@voidzero-dev/vite-plus-darwin-arm64@1.11.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-e"],\n', "")
         hoisted = self.LOCK.replace('"@tsrs/darwin-arm64@7.1.0", ""', '"@tsrs/darwin-arm64@7.1.0-rc.5", ""')
         unresolved = hoisted.replace('"7.1.0", }, "bin"', '"7.1.0", }, "unresolved": ["@tsrs/darwin-arm64"], "bin"')
+        # A binary for an architecture the name rule must know, left out with no entry to read `cpu` from.
+        armv6 = self.LOCK.replace('"@voidzero-dev/vite-plus-linux-x64-gnu": "1.11.1" }',
+                                  '"@voidzero-dev/vite-plus-linux-x64-gnu": "1.11.1", "@voidzero-dev/vite-plus-linux-armv6": "1.11.1" }')
         for name, lock, expected in (
             ("dropped", dropped, "vite-plus@1.11.1: @voidzero-dev/vite-plus-darwin-arm64"),
+            ("dropped, armv6", armv6, "vite-plus@1.11.1: @voidzero-dev/vite-plus-linux-armv6"),
             ("unresolved", unresolved, "tsrs@7.1.0: @tsrs/darwin-arm64. "),
             ("another version", hoisted, "tsrs@7.1.0: @tsrs/darwin-arm64 (locked 7.1.0-rc.5, needs 7.1.0)"),
             ("no lock", None, "No text bun.lock"),

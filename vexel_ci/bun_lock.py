@@ -23,14 +23,17 @@ EXACT = re.compile(r"^=?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
 # A JSON string (kept as it is) or a comma that only a closing bracket follows (dropped).
 STRING_OR_TRAILING_COMMA = re.compile(r'"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])')
 # A platform binary the lock does not hold has no entry to read its `os` and `cpu` from, so its name decides: an OS
-# part and an architecture part, as in `@tsrs/darwin-arm64`, `vite-plus-win32-x64-msvc` or `@turbo/windows-64`.
+# part and an architecture part, as in `@tsrs/darwin-arm64`, `vite-plus-win32-x64-msvc` or `@turbo/windows-64`. Both
+# sets hold Node's names (`process.platform`, `process.arch`, which npm's `os` and `cpu` use) and the names packages give
+# them (`macos`, `windows`, `aarch64`).
 PLATFORM_OS = frozenset({
     "darwin", "macos", "linux", "linuxmusl", "win32", "windows", "freebsd", "openbsd", "netbsd", "sunos", "android", "aix",
     "openharmony",
 })
 PLATFORM_CPU = frozenset({
-    "x64", "x86_64", "ia32", "i686", "x86", "arm", "arm64", "aarch64", "armv7", "riscv64", "ppc64", "ppc64le", "powerpc64le",
-    "s390x", "loong64", "loongarch64", "mips64el", "wasm32", "universal", "32", "64",
+    "x64", "x86_64", "ia32", "i686", "x86", "arm", "arm64", "aarch64", "armv6", "armv7", "riscv64", "ppc", "ppc64",
+    "ppc64le", "powerpc64le", "s390", "s390x", "loong64", "loongarch64", "mips", "mipsel", "mips64el", "wasm32", "universal",
+    "32", "64",
 })
 
 

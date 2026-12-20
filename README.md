@@ -92,13 +92,14 @@ after consumers have verified it: it moves `LATEST` and `templates/vexel-ci.json
 Standard 3 also checks the lock (`toolchain.lock-platforms`): every platform binary that a locked package lists as an
 optional dependency must be in the lock, and at the version that package pins when the pin is exact (a range is
 checked for presence only). A binary in the lock is one whose entry names an `os` or `cpu`; one the lock leaves out is
-known by an OS and an architecture in its name, such as `darwin-arm64` or `win32-x64`. Ordinary optional dependencies,
-an optional feature rather than a binary, are not checked, nor are left-out binaries whose names carry no OS or
-architecture, such as `fsevents` or WebAssembly builds named `…-wasm32-wasi`. Bun locks a young release's platform
-binaries only once they pass `minimumReleaseAge`, and leaves the rest out without an error. vite-plus 1.11.1 and tsrs
-7.1.0 did this on 19 and 20 December 2026. A frozen install of such a lock still passes on the Linux runner. On a Mac
-or Windows machine it either gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus
-1.8.0's binary under vite-plus 1.11.1's JavaScript.
+known by its name, which must carry both an OS and an architecture that the rule knows, such as `darwin-arm64` or
+`linux-armv6`. Ordinary optional dependencies, an optional feature rather than a binary, are not checked, nor is a
+left-out binary whose name lacks either part: `fsevents` names neither, and a WebAssembly build named `…-wasm32-wasi`
+names an architecture (`wasm32`) but no OS. Bun locks a young release's platform binaries only once they pass
+`minimumReleaseAge`, and leaves the rest out without an error. vite-plus 1.11.1 and tsrs 7.1.0 did this on 19 and 20
+December 2026. A frozen install of such a lock still passes on the Linux runner. On a Mac or Windows machine it either
+gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus 1.8.0's binary under vite-plus
+1.11.1's JavaScript.
 
 The rule reads the lock; it installs nothing and runs nothing. The candidate was verified on a throwaway copy of
 a consumer repository on Linux: conformance, a native `bun install --frozen-lockfile`, and
