@@ -165,11 +165,11 @@ class ConformanceTest(unittest.TestCase):
         # vite-plus's darwin binary dropped, tsrs's listed as unresolved, and the hoisted darwin binary another tsrs's.
         dropped = self.LOCK.replace(
             '    "@voidzero-dev/vite-plus-darwin-arm64": ["@voidzero-dev/vite-plus-darwin-arm64@1.11.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-e"],\n', "")
-        unresolved = self.LOCK.replace('"7.1.0", }, "bin"', '"7.1.0", }, "unresolved": ["@tsrs/darwin-arm64"], "bin"')
         hoisted = self.LOCK.replace('"@tsrs/darwin-arm64@7.1.0", ""', '"@tsrs/darwin-arm64@7.1.0-rc.5", ""')
+        unresolved = hoisted.replace('"7.1.0", }, "bin"', '"7.1.0", }, "unresolved": ["@tsrs/darwin-arm64"], "bin"')
         for name, lock, expected in (
             ("dropped", dropped, "vite-plus@1.11.1: @voidzero-dev/vite-plus-darwin-arm64"),
-            ("unresolved", unresolved, "tsrs@7.1.0: @tsrs/darwin-arm64"),
+            ("unresolved", unresolved, "tsrs@7.1.0: @tsrs/darwin-arm64. "),
             ("another version", hoisted, "tsrs@7.1.0: @tsrs/darwin-arm64 (locked 7.1.0-rc.5, needs 7.1.0)"),
             ("no lock", None, "No text bun.lock"),
         ):
@@ -181,6 +181,41 @@ class ConformanceTest(unittest.TestCase):
                 self.assertIn(expected, found[0])
                 self.assertEqual(conformance_main(["--root", str(self.root), "--strict"]), 1)
 
+    def test_standard_3_lock_rule_checks_only_platform_binaries(self):
+        # Ordinary optional features (an image module's ipx, an editor's menus) are no platform binary: one a lock leaves
+        # out or lists as unresolved, or holds at another version, is no finding, while the binary dropped beside it is.
+        ordinary = (
+            '    "@nuxt/image": ["@nuxt/image@2.0.0", "", { "optionalDependencies": { "ipx": "^3.1.1" }, "unresolved": ["ipx"] }, "sha512-i"],\n'
+            '    "@tiptap/vue-3": ["@tiptap/vue-3@3.0.0", "", { "optionalDependencies": { "@tiptap/extension-bubble-menu": "3.0.0" } }, "sha512-j"],\n'
+            '    "@tiptap/extension-bubble-menu": ["@tiptap/extension-bubble-menu@3.1.0", "", {}, "sha512-k"],\n'
+        )
+        lock = self.LOCK.replace('  "packages": {\n', '  "packages": {\n' + ordinary).replace(
+            '    "@voidzero-dev/vite-plus-darwin-arm64": ["@voidzero-dev/vite-plus-darwin-arm64@1.11.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-e"],\n', "")
+        # A range pins presence only: a platform binary at another version within it is no finding.
+        lock = lock.replace('"@tsrs/darwin-arm64": "7.1.0", "@tsrs/linux', '"@tsrs/darwin-arm64": "^7.1.0-rc.1", "@tsrs/linux').replace(
+            '"@tsrs/darwin-arm64@7.1.0", ""', '"@tsrs/darwin-arm64@7.1.0-rc.5", ""')
+        self.standard_3(lock)
+        found = [f.message for f in self.findings() if f.rule == "toolchain.lock-platforms"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("vite-plus@1.11.1: @voidzero-dev/vite-plus-darwin-arm64", found[0])
+
+    def test_standard_3_reports_a_lock_whose_entries_are_not_shaped_as_bun_writes_them(self):
+        tsrs = '"tsrs": ["tsrs@7.1.0", "", { "optionalDependencies": { "@tsrs/darwin-arm64": "7.1.0", "@tsrs/linux-x64-gnu": "7.1.0", }, '
+        for name, lock in (
+            ("unresolved not a list", self.LOCK.replace(tsrs, tsrs + '"unresolved": true, ')),
+            ("optional dependencies not an object", self.LOCK.replace(
+                '"optionalDependencies": { "@tsrs/darwin-arm64": "7.1.0", "@tsrs/linux-x64-gnu": "7.1.0", }', '"optionalDependencies": ["x"]')),
+            ("an optional dependency's version not a string", self.LOCK.replace('"@tsrs/linux-x64-gnu": "7.1.0", }', '"@tsrs/linux-x64-gnu": 7, }')),
+            ("os not a name", self.LOCK.replace('{ "os": "linux", "cpu": "x64" }, "sha512-c"', '{ "os": 1, "cpu": "x64" }, "sha512-c"')),
+            ("entry not a list", self.LOCK.replace('"vite-plus/tsrs": ["tsrs@7.1.0-rc.5", "", {', '"vite-plus/tsrs": {"x": ["tsrs@7.1.0-rc.5", "", {').replace(
+                '"sha512-g"],', '"sha512-g"]},')),
+        ):
+            with self.subTest(name):
+                self.standard_3(lock)
+                found = [f.message for f in self.findings() if f.rule == "toolchain.lock-platforms"]
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("bun.lock does not parse: package `", found[0])
+
     def test_standard_3_keeps_vitest_and_the_vite_alias_on_the_versions_vite_plus_uses(self):
         self.standard_3(self.LOCK)
         value = json.loads((self.root / "package.json").read_text())
@@ -191,10 +226,12 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(self.rules(), set())
         # Standard 2's pins left behind after vite-plus moved: a second Vite core and a second Vitest.
         value["catalog"]["vitest"] = "5.1.1"
+        value["optionalDependencies"] = {"vitest": "5.1.0"}
         value["overrides"]["vite"] = "npm:@voidzero-dev/vite-plus-core@8.3.8001"
         self.write("package.json", json.dumps(value))
         found = {f.message.split(";")[0] for f in self.findings() if f.rule == "toolchain.vite-plus-bundle"}
-        self.assertEqual(found, {"catalog pins `vitest` to `5.1.1`", "overrides pins `vite` to `npm:@voidzero-dev/vite-plus-core@8.3.8001`"})
+        self.assertEqual(found, {"catalog pins `vitest` to `5.1.1`", "optionalDependencies pins `vitest` to `5.1.0`",
+                                 "overrides pins `vite` to `npm:@voidzero-dev/vite-plus-core@8.3.8001`"})
         # The same pins are standard 2's own: a repository that declares it is not checked.
         self.write(".github/vexel-ci.json", json.dumps({"standard": "2", "kind": "typescript"}))
         self.assertNotIn("toolchain.vite-plus-bundle", {f.rule for f in self.findings()})
@@ -210,6 +247,7 @@ class ConformanceTest(unittest.TestCase):
             """Each place a root package.json can pin tsrs, with that pin; workspace packages take it from a catalog."""
             return {
                 "a root dependency": {**others, "devDependencies": {**dev, "tsrs": tsrs}, "catalog": {**base["catalog"], "tsrs": new}},
+                "a root optional dependency": {**others, "devDependencies": dev, "optionalDependencies": {"tsrs": tsrs}, "catalog": {**base["catalog"], "tsrs": new}},
                 "the catalog, through a root `catalog:`": {**others, "devDependencies": {**dev, "tsrs": "catalog:"}, "catalog": {**base["catalog"], "tsrs": tsrs}},
                 "the catalog only": {**others, "devDependencies": dev, "catalog": {**base["catalog"], "tsrs": tsrs}},
                 "workspaces.catalog only": {**others, "devDependencies": dev, "workspaces": {"catalog": {**base["catalog"], "tsrs": tsrs}}},

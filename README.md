@@ -71,11 +71,12 @@ both follow the version a repository declares in `.github/vexel-ci.json`, so `v1
 Standard 2 (Node 26) came with v1.12.0. A consumer that pins `setup` or `conformance` by SHA moves those pins to that
 release or later when it declares standard 2: an older `setup` installs Node 24 whatever the manifest says.
 
-A standard can ship first as a candidate (`CANDIDATES` in `vexel_ci/standard.py`): a repository that declares it
-is checked and installed as declared, while `LATEST`, the template and a repository without a manifest stay on the
-standard before it. Promoting a candidate is a separate change after consumers have verified it: it moves `LATEST`
-and `templates/vexel-ci.json` to the candidate and drops it from `CANDIDATES`. Declaring a candidate is opt-in, so its
-stricter rules need no new major version.
+A standard can ship first as a candidate (`CANDIDATES` in `vexel_ci/standard.py`): a repository that declares it is
+checked and installed as declared, while `LATEST` and the template stay on the standard before it. A repository
+without a manifest is checked as `LATEST` by `conformance`, while `setup` keeps installing standard 1's Node 24 for it
+for as long as `@v1` lives, so that a new `v1` never changes its Node. Promoting a candidate is a separate change
+after consumers have verified it: it moves `LATEST` and `templates/vexel-ci.json` to the candidate and drops it from
+`CANDIDATES`. Declaring a candidate is opt-in, so its stricter rules need no new major version.
 
 ### Standard 3 (candidate, 20 December 2026)
 
@@ -88,12 +89,16 @@ stricter rules need no new major version.
 | Node | 26 | 26 | unchanged |
 | code-style | 1.0.4 | 1.0.4 | unchanged |
 
-Standard 3 also checks the lock (`toolchain.lock-platforms`): every optional (platform) dependency of a locked
-package must be locked at the version that package pins. Bun locks a young release's platform binaries only once they
-pass `minimumReleaseAge`, and leaves the rest out without an error. vite-plus 1.11.1 and tsrs 7.1.0 did this on 19 and
-20 December 2026. A frozen install of such a lock still passes on the Linux runner. On a Mac or Windows machine it
-either gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus 1.8.0's binary under
-vite-plus 1.11.1's JavaScript.
+Standard 3 also checks the lock (`toolchain.lock-platforms`): every platform binary that a locked package lists as an
+optional dependency must be in the lock, and at the version that package pins when the pin is exact (a range is
+checked for presence only). A binary in the lock is one whose entry names an `os` or `cpu`; one the lock leaves out is
+known by an OS and an architecture in its name, such as `darwin-arm64` or `win32-x64`. Ordinary optional dependencies,
+an optional feature rather than a binary, are not checked, nor are left-out binaries whose names carry no OS or
+architecture, such as `fsevents` or WebAssembly builds named `…-wasm32-wasi`. Bun locks a young release's platform
+binaries only once they pass `minimumReleaseAge`, and leaves the rest out without an error. vite-plus 1.11.1 and tsrs
+7.1.0 did this on 19 and 20 December 2026. A frozen install of such a lock still passes on the Linux runner. On a Mac
+or Windows machine it either gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus
+1.8.0's binary under vite-plus 1.11.1's JavaScript.
 
 The rule reads the lock; it installs nothing and runs nothing. The candidate was verified on a throwaway copy of
 a consumer repository on Linux: conformance, a native `bun install --frozen-lockfile`, and
@@ -108,19 +113,23 @@ standard 2's versions install a second Vite core and a second Vitest.
 
 Moving a repository to standard 3:
 
-1. Set the versions above, Vitest 5.1.2 with the `@vitest/*` packages the repository pins (such as
-   `@vitest/coverage-v8`), the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
-   `"standard": "3"` in `.github/vexel-ci.json`. Use `setup` and `conformance` from the release that adds standard 3
-   or later: an older `setup` fails on a standard it does not know.
+1. Set the versions above, Vitest 5.1.2, the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
+   `"standard": "3"` in `.github/vexel-ci.json`. Move the `@vitest/*` packages the repository pins (such as
+   `@vitest/coverage-v8`) to 5.1.2 by hand: conformance checks only `vitest` itself. Use `setup` and `conformance`
+   from the release that adds standard 3 or later: an older `setup` fails on a standard it does not know.
 2. Run `bun install`, then conformance (`python3 -I run.py vexel_ci.conformance --root <checkout>`).
-3. A `toolchain.lock-platforms` finding means a release was younger than the repository's `minimumReleaseAge` when
-   the lock was written. Once it has passed the gate, delete the lock entries of the packages the finding names, and
-   lock again. A plain `bun install` or `bun update` keeps the incomplete entries; each package entry is one line under
+3. A `toolchain.lock-platforms` finding that names packages means the lock leaves out a platform binary, or holds it
+   at another version than an exact pin names. The usual cause is a release younger than the repository's
+   `minimumReleaseAge` when the lock was written; a lock edited by hand or merged badly can also do it. Delete the
+   lock entries of the packages the finding names and lock again, after the release has passed the gate if it is the
+   cause. A plain `bun install` or `bun update` keeps the incomplete entries; each package entry is one line under
    `packages`, such as every line whose value starts with `["vite-plus@`, `["tsrs@`, `["@voidzero-dev/vite-plus` or
-   `["@tsrs/`. To adopt a release before then, a repository may exempt only what its own policy allows: the exact
-   `name@version` of a directly chosen tool it trusts and the platform binaries of that same release, after checking
-   their provenance (one release workflow and commit, with integrity that matches the attestation). Every other
-   dependency, direct or indirect, keeps the age gate and the advisory scanner; no package is exempted by name alone.
+   `["@tsrs/`. To adopt a release before it passes the gate, a repository may exempt only what its own policy allows:
+   the exact `name@version` of a directly chosen tool it trusts and the platform binaries of that same release, after
+   checking their provenance (one release workflow and commit, with integrity that matches the attestation). Every
+   other dependency, direct or indirect, keeps the age gate and the advisory scanner; no package is exempted by name
+   alone. A finding that there is no text `bun.lock`, or that it does not parse, needs a text lock written again
+   (`bun install --save-text-lockfile`, then remove any `bun.lockb`), not a wait.
 4. Run `vp check --fix --continue-on-error` once, as vite-plus 1.10.0 and 1.11.0 advise. Oxlint 1.98, Oxfmt 0.83
    and tsrs can report or reformat code that passed before. Commit the formatting on its own.
 5. Note vite-plus's behaviour changes:

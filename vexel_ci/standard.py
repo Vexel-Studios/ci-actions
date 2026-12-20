@@ -30,7 +30,7 @@ class Toolchain:
     # pin `vite`. Another version installs a second Vitest or Vite core.
     vitest: str = ""
     vite_core: str = ""
-    # The text bun.lock must lock every platform package of each locked package (bun_lock.py).
+    # The text bun.lock must lock every platform binary of each locked package (bun_lock.py).
     portable_lock: bool = False
 
 

@@ -50,7 +50,7 @@ RULES = {
     "toolchain.turbo": "Turbo at the standard's version, with a turbo.json",
     "toolchain.tsrs": "Standalone tsrs, where the root package.json or its catalogs pin it, at the standard's version",
     "toolchain.vite-plus-bundle": "Vitest and the `vite` alias, where the root package.json pins them, at the versions vite-plus depends on",
-    "toolchain.lock-platforms": "The text bun.lock locks every optional (platform) dependency of each locked package (from standard 3)",
+    "toolchain.lock-platforms": "The text bun.lock locks every platform binary of each locked package (from standard 3)",
     "toolchain.task-runner": "Turbo runs the tasks: no `vp run` in root scripts or workflows",
     "toolchain.vite-config": "`vp lint` and `vp fmt` get their rules from the root vite.config's lint and fmt sections",
     "toolchain.node": "Node at the standard's major version where a workflow names one",
@@ -309,7 +309,8 @@ def pinned_places(package: dict[str, Any]) -> dict[str, dict[str, Any]]:
     workspaces = package.get("workspaces") if isinstance(package.get("workspaces"), dict) else {}
     catalog = ("catalog", package.get("catalog")) if package.get("catalog") else ("workspaces.catalog", workspaces.get("catalog"))
     places = {
-        "devDependencies": package.get("devDependencies"), "dependencies": package.get("dependencies"), catalog[0]: catalog[1],
+        "devDependencies": package.get("devDependencies"), "dependencies": package.get("dependencies"),
+        "optionalDependencies": package.get("optionalDependencies"), catalog[0]: catalog[1],
         "overrides": package.get("overrides"), "resolutions": package.get("resolutions"),
     }
     named = package.get("catalogs") or workspaces.get("catalogs")
@@ -362,8 +363,8 @@ def check_lock(files: Files, findings: list[Finding]) -> None:
     for problem in bun_lock.unlocked_platform_packages(lock):
         findings.append(Finding(
             "toolchain.lock-platforms",
-            f"bun.lock lacks optional dependencies of {problem}: once they pass the release-age gate, delete these packages'"
-            " entries from bun.lock and lock again (a plain install keeps them)."
+            f"bun.lock does not lock every platform binary of {problem}. Delete these packages' entries from bun.lock and lock"
+            " again (a plain install keeps them); a binary younger than minimumReleaseAge stays out until it passes the gate."
             " Only a directly chosen tool the repository's policy trusts may be exempted earlier, by its exact release and that"
             " release's own platform binaries after checking their provenance; everything else keeps the gate and the scanner",
         ))
