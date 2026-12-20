@@ -30,9 +30,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
+from . import bun_lock
 from .github_api import GitHubApi, GitHubApiError
 from .merge_pr import FULL_LABEL, MERGE_LABEL
-from .standard import LATEST, MANIFEST_PATH, STANDARDS
+from .standard import CANDIDATES, LATEST, MANIFEST_PATH, STANDARDS
 
 ACTIONS = "Vexel-Studios/ci-actions/"
 # Where the same actions lived before this repository existed; still accepted while consumers move.
@@ -47,6 +48,9 @@ RULES = {
     "toolchain.upgrade": "A tool still at the version before the standard's, accepted while consumers move",
     "toolchain.code-style": "@vexel-studios/code-style at the standard's version",
     "toolchain.turbo": "Turbo at the standard's version, with a turbo.json",
+    "toolchain.tsrs": "Standalone tsrs, where the root package.json or its catalogs pin it, at the standard's version",
+    "toolchain.vite-plus-bundle": "Vitest and the `vite` alias, where the root package.json pins them, at the versions vite-plus depends on",
+    "toolchain.lock-platforms": "The text bun.lock locks every platform binary of each locked package (from standard 3)",
     "toolchain.task-runner": "Turbo runs the tasks: no `vp run` in root scripts or workflows",
     "toolchain.vite-config": "`vp lint` and `vp fmt` get their rules from the root vite.config's lint and fmt sections",
     "toolchain.node": "Node at the standard's major version where a workflow names one",
@@ -79,7 +83,7 @@ RULES = {
 WARNING_RULES = frozenset({"toolchain.upgrade"})
 TYPESCRIPT_ONLY = {
     "toolchain.bun", "toolchain.vite-plus", "toolchain.upgrade", "toolchain.code-style", "toolchain.turbo", "toolchain.task-runner",
-    "toolchain.vite-config",
+    "toolchain.vite-config", "toolchain.tsrs", "toolchain.vite-plus-bundle", "toolchain.lock-platforms",
     "flow.scope", "flow.router-permissions", "flow.setup", "flow.turbo-cache", "flow.cache-recheck", "flow.light-tests",
     "flow.light-tests-scope", "flow.tests-job",
 }
@@ -155,7 +159,11 @@ class GitHubFiles(Files):
         item = self._get(path)
         if not isinstance(item, dict) or item.get("type") != "file":
             return None
-        return base64.b64decode(item.get("content") or "").decode("utf-8")
+        content = item.get("content") or ""
+        if item.get("encoding") == "none" and item.get("sha"):
+            # The contents API leaves out files over 1 MB, such as a large bun.lock; the blob has them.
+            content = (self.api.get(f"/repos/{self.repository}/git/blobs/{item['sha']}") or {}).get("content") or ""
+        return base64.b64decode(content).decode("utf-8")
 
     def listdir(self, path: str) -> list[str]:
         items = self._get(path)
@@ -271,6 +279,12 @@ def check_toolchain(files: Files, toolchain: Any, workflows: dict[str, str], fin
     check_version(findings, "toolchain.turbo", package, "turbo", toolchain.turbo)
     if files.read("turbo.json") is None:
         findings.append(Finding("toolchain.turbo", "No turbo.json: Turbo is the task runner"))
+    if toolchain.tsrs:
+        check_standalone_tsrs(package, toolchain, findings)
+    if toolchain.vitest:
+        check_vite_plus_bundle(package, toolchain, findings)
+    if toolchain.portable_lock:
+        check_lock(files, findings)
     scripts = [name for name, command in (package.get("scripts") or {}).items() if "vp run" in str(command)]
     if scripts:
         findings.append(Finding("toolchain.task-runner", f"Root scripts use `vp run`: {', '.join(sorted(scripts))}"))
@@ -287,6 +301,73 @@ def check_toolchain(files: Files, toolchain: Any, workflows: dict[str, str], fin
             # `lint: {...}`, or the shorthand `defineConfig({ fmt, lint })`.
             if config is None or not re.search(rf"\b{tool}\b\s*[:,}}]", config):
                 findings.append(Finding("toolchain.vite-config", f"`vp {tool}` is used but the root vite.config has no `{tool}` section"))
+
+
+def pinned_places(package: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Where the root package.json pins versions, by name. Workspace packages take theirs from the root's catalogs, so
+    those count even where no root dependency names a package."""
+    workspaces = package.get("workspaces") if isinstance(package.get("workspaces"), dict) else {}
+    catalog = ("catalog", package.get("catalog")) if package.get("catalog") else ("workspaces.catalog", workspaces.get("catalog"))
+    places = {
+        "devDependencies": package.get("devDependencies"), "dependencies": package.get("dependencies"),
+        "optionalDependencies": package.get("optionalDependencies"), catalog[0]: catalog[1],
+        "overrides": package.get("overrides"), "resolutions": package.get("resolutions"),
+    }
+    named = package.get("catalogs") or workspaces.get("catalogs")
+    for name, pins in (named.items() if isinstance(named, dict) else ()):
+        places[f"catalogs.{name}"] = pins
+    return {place: pins for place, pins in places.items() if isinstance(pins, dict)}
+
+
+def pinned_specs(package: dict[str, Any], name: str, skip: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+    """(place, spec) for each pin of `name` outside `skip`; a `catalog:` reference is reported at the catalog it names."""
+    specs = []
+    for place, pins in pinned_places(package).items():
+        spec = pins.get(name)
+        if place not in skip and isinstance(spec, str) and not spec.startswith("catalog:"):
+            specs.append((place, spec))
+    return specs
+
+
+def check_standalone_tsrs(package: dict[str, Any], toolchain: Any, findings: list[Finding]) -> None:
+    # vite-plus's own tsrs is its dependency, not a pin here: a repository without a standalone tsrs gets no finding.
+    for place, spec in pinned_specs(package, "tsrs", skip=("overrides", "resolutions")):
+        if version_of(spec) != toolchain.tsrs:
+            findings.append(Finding("toolchain.tsrs", f"{place} pins `tsrs` to `{spec}`; the standard pins {toolchain.tsrs}"))
+
+
+def check_vite_plus_bundle(package: dict[str, Any], toolchain: Any, findings: list[Finding]) -> None:
+    for place, spec in pinned_specs(package, "vitest"):
+        if version_of(spec) != toolchain.vitest:
+            findings.append(Finding(
+                "toolchain.vite-plus-bundle", f"{place} pins `vitest` to `{spec}`; vite-plus {toolchain.vite_plus} depends on {toolchain.vitest}",
+            ))
+    vite = f"npm:@voidzero-dev/vite-plus-core@{toolchain.vite_core}"
+    for place, spec in pinned_specs(package, "vite"):
+        if place in ("overrides", "resolutions") and spec != vite:
+            findings.append(Finding(
+                "toolchain.vite-plus-bundle", f"{place} pins `vite` to `{spec}`; vite-plus {toolchain.vite_plus} depends on `{vite}`",
+            ))
+
+
+def check_lock(files: Files, findings: list[Finding]) -> None:
+    text = files.read("bun.lock")
+    if text is None:
+        findings.append(Finding("toolchain.lock-platforms", "No text bun.lock (a binary bun.lockb is not read)"))
+        return
+    try:
+        lock = bun_lock.parse(text)
+    except ValueError as error:
+        findings.append(Finding("toolchain.lock-platforms", f"bun.lock does not parse: {error}"))
+        return
+    for problem in bun_lock.unlocked_platform_packages(lock):
+        findings.append(Finding(
+            "toolchain.lock-platforms",
+            f"bun.lock does not lock every platform binary of {problem}. Delete these packages' entries from bun.lock and lock"
+            " again (a plain install keeps them); a binary younger than minimumReleaseAge stays out until it passes the gate."
+            " Only a directly chosen tool the repository's policy trusts may be exempted earlier, by its exact release and that"
+            " release's own platform binaries after checking their provenance; everything else keeps the gate and the scanner",
+        ))
 
 
 def check_workflows(
@@ -576,7 +657,12 @@ def report(name: str, version: str, findings: list[Finding]) -> str:
     warnings = [f for f in findings if f.warning]
     deviations = [f for f in findings if f.deviation and f.triggered]
     untriggered = [f for f in findings if f.deviation and not f.triggered]
-    behind = f" (latest is {LATEST})" if version != LATEST else ""
+    if version in CANDIDATES:
+        behind = f" (a candidate; the default is {LATEST})"
+    elif version != LATEST:
+        behind = f" (latest is {LATEST})"
+    else:
+        behind = ""
     lines = [f"### Vexel CI standard {version}{behind}: {name}", ""]
     if not findings:
         lines.append("Conforms: no finding.")
