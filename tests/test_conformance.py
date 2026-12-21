@@ -248,6 +248,15 @@ class ConformanceTest(unittest.TestCase):
             ("a flow mapping with the old Bun", " { no-cache: true, bun-version: 1.4.5 }", [old]),
             ("a flow mapping with an expression beside the old Bun", " {bun-version: 1.4.5, token: ${{ github.token }}}", [old]),
             ("a flow mapping whose quoted value names the key", ' {args: "a, bun-version: 1.4.5"}', []),
+            ("an escaped quote in a flow value that names the key",
+             ' {args: "a, \\"x, bun-version: 1.4.5\\"", bun-version: %s}' % three.bun, []),
+            ("an escaped quote in a flow value beside the old Bun", ' {args: "a\\\\\\", b", bun-version: 1.4.5}', [old]),
+            ("an escaped backslash ending a flow value beside the old Bun", ' {args: "a\\\\", bun-version: 1.4.5}', [old]),
+            ("a single-quoted flow value ending in a backslash beside the old Bun", " {args: 'a\\', bun-version: 1.4.5}", [old]),
+            ("a block scalar holding an expression", "\n          bun-version: |\n            ${{ env.BUN }}", []),
+            ("a block scalar with chomping and indentation", "\n          bun-version: >-2\n            ${{ env.BUN }}", []),
+            ("a block scalar with indentation and chomping", "\n          bun-version: |2+\n            ${{ env.BUN }}", []),
+            ("a quoted bar", '\n          bun-version: "|"', [f".github/workflows/deploy.yml sets bun-version |; the standard is bun@{three.bun}"]),
         ):
             with self.subTest(name):
                 self.assertEqual(reported(setup_bun % inputs), expected)
@@ -255,6 +264,9 @@ class ConformanceTest(unittest.TestCase):
             ("a step whose first key is with, then a script naming the key",
              steps % "      - with:\n          bun-version: 1.4.5\n        uses: oven-sh/setup-bun@v2\n"
              "      - run: |\n          bun-version: 1.4.4\n", [old]),
+            ("a block scalar, then a step with the old Bun",
+             steps % "      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: |-\n            ${{ env.BUN }}\n"
+             "      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: 1.4.5\n", [old]),
             ("an input's multi-line value that names the key",
              steps % "      - uses: actions/github-script@v8\n        with:\n          script: |\n            bun-version: 1.4.5\n", []),
             ("a reusable workflow's call", "jobs:\n  deploy:\n    uses: ./.github/workflows/build.yml\n    with:\n      bun-version: 1.4.5\n", [old]),

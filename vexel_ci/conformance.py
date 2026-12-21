@@ -542,15 +542,17 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
 # opens a step's or a reusable workflow call's inputs.
 INPUT_ENTRY = re.compile(r"""^[ \t]*(?P<quote>["']?)(?P<key>[\w-]+)(?P=quote):[ \t]+(?P<value>.+)$""")
 WITH_KEY = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)with:[ \t]*(?P<rest>.*)$")
+# An unquoted block scalar's header (`|`, `>-`, `|2+`, `>-2`): the value is on the lines below, which are not read.
+BLOCK_SCALAR_HEADER = re.compile(r"^[|>](?:[1-9][+-]?|[+-][1-9]?)?$")
 
 
 def literal_inputs(text: str, key: str) -> list[str]:
-    """The literal values a workflow gives an action or reusable workflow input such as `node-version`: a key of a
-    `with:` mapping, written as a block (`with:` then `node-version: 26` below it) or as a flow mapping on the `with:`
-    line (`with: {node-version: 26}`). Everything else that names the key is not that input: an `inputs:` declaration, a
-    matrix, a `run:` line, a longer name (`custom-node-version`). A script's text is not parsed: a `with:` written in it
-    reads like one. Comments are skipped, and so is a value with an expression (`${{ ... }}`), which this check cannot
-    read."""
+    """The literal values a workflow gives an action or reusable workflow input such as `node-version`. It reads lines,
+    not YAML: a key of the block below a `with:` key (`with:` then `node-version: 26`), or of a flow mapping on the
+    `with:` line (`with: {node-version: 26}`), wherever that `with:` sits, so one in a matrix entry or a script's text
+    reads like a step's. A key outside a `with:` (an `inputs:` declaration, a matrix value, a `run:` line), a longer name
+    (`custom-node-version`), a block scalar (`node-version: |`) and a flow mapping over several lines are not read.
+    Comments are skipped, and so is a value with an expression (`${{ ... }}`), which this check cannot read."""
     values = []
     with_column = entry_column = None
     for line in _labels_text(text).splitlines():
@@ -577,7 +579,8 @@ def literal_inputs(text: str, key: str) -> list[str]:
                 entry = INPUT_ENTRY.match(item)
                 if entry and entry["key"] == key:
                     values.append(entry["value"])
-    values = [_unquoted(value.strip()) for value in values]
+    values = [value.strip() for value in values]
+    values = [_unquoted(value) for value in values if not BLOCK_SCALAR_HEADER.match(value)]
     return [value for value in values if value and "${{" not in value]
 
 
@@ -587,11 +590,16 @@ def _unquoted(value: str) -> str:
 
 
 def _flow_items(text: str) -> list[str]:
-    """A one-line flow mapping's `key: value` items, split at its commas outside quotes. A comma inside an expression
-    splits off only a piece that still holds `${{` or no key."""
-    items, quote, start = [], "", 0
+    """A one-line flow mapping's `key: value` items, split at its commas outside quotes. A backslash in a double-quoted
+    value escapes the next character; single quotes keep it literal, as in YAML. A comma inside an expression splits
+    off only a piece that still holds `${{` or no key."""
+    items, quote, escaped, start = [], "", False, 0
     for index, char in enumerate(text):
-        if quote:
+        if escaped:
+            escaped = False
+        elif quote == '"' and char == "\\":
+            escaped = True
+        elif quote:
             quote = "" if char == quote else quote
         elif char in "'\"":
             quote = char
