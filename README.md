@@ -112,12 +112,18 @@ Vitest where the root package.json pins it (a dependency, the root's catalogs, `
 where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.4001`. Pins left at
 standard 2's versions install a second Vite core and a second Vitest.
 
+And it checks every literal `bun-version:` in the repository's workflows against the standard's Bun (`toolchain.bun`).
+A workflow that runs `oven-sh/setup-bun` itself, such as a deploy, otherwise keeps installing the old Bun after
+`packageManager` moves. An expression (`${{ ... }}`) and `bun-version-file` are not checked. Standards 1 and 2 do not
+check these lines.
+
 Moving a repository to standard 3:
 
 1. Set the versions above, Vitest 5.1.2, the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
    `"standard": "3"` in `.github/vexel-ci.json`. Move the `@vitest/*` packages the repository pins (such as
    `@vitest/coverage-v8`) to 5.1.2 by hand: conformance checks only `vitest` itself. Use `setup` and `conformance`
-   from the release that adds standard 3 or later: an older `setup` fails on a standard it does not know.
+   from the release that adds standard 3 or later in every workflow, deploys included: an older `setup` fails on a
+   standard it does not know. Set any literal `bun-version:` in the workflows to 1.5.0.
 2. Run `bun install`, then conformance (`python3 -I run.py vexel_ci.conformance --root <checkout>`).
 3. A `toolchain.lock-platforms` finding that names packages means the lock leaves out a platform binary, or holds it
    at another version than an exact pin names. The usual cause is a release younger than the repository's

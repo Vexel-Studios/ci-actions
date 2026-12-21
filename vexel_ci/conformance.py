@@ -43,7 +43,7 @@ KINDS = ("typescript", "native")
 # Every rule the check knows, with the standard's section that states it. Deviations name these IDs.
 RULES = {
     "manifest": "The repository describes itself in .github/vexel-ci.json",
-    "toolchain.bun": "Bun at the standard's version (packageManager)",
+    "toolchain.bun": "Bun at the standard's version (packageManager; from standard 3, workflows' bun-version)",
     "toolchain.vite-plus": "vite-plus at the standard's version",
     "toolchain.upgrade": "A tool still at the version before the standard's, accepted while consumers move",
     "toolchain.code-style": "@vexel-studios/code-style at the standard's version",
@@ -285,6 +285,11 @@ def check_toolchain(files: Files, toolchain: Any, workflows: dict[str, str], fin
         check_vite_plus_bundle(package, toolchain, findings)
     if toolchain.portable_lock:
         check_lock(files, findings)
+    if toolchain.workflow_bun:
+        for path, text in workflows.items():
+            for value in literal_inputs(text, "bun-version"):
+                if value != toolchain.bun:
+                    findings.append(Finding("toolchain.bun", f"{path} sets bun-version {value}; the standard is bun@{toolchain.bun}"))
     scripts = [name for name, command in (package.get("scripts") or {}).items() if "vp run" in str(command)]
     if scripts:
         findings.append(Finding("toolchain.task-runner", f"Root scripts use `vp run`: {', '.join(sorted(scripts))}"))
@@ -381,9 +386,8 @@ def check_workflows(
         for job in workflow_jobs(text):
             if "blacksmith-" in job.runs_on:
                 findings.append(Finding("runners.no-fixed-blacksmith", f"{path}: job `{job.name}` is fixed to Blacksmith ({job.runs_on})"))
-        for value in re.findall(r"node-version:\s*['\"]?([^'\"\s#]+)", _labels_text(text)):
-            # An expression (`${{ env.NODE }}`) is not a version this check can read.
-            if not value.startswith("${{") and value.split(".")[0] != node_major:
+        for value in literal_inputs(text, "node-version"):
+            if value.split(".")[0] != node_major:
                 findings.append(Finding("toolchain.node", f"{path} sets node-version {value}; the standard is Node {node_major}"))
 
     ci = workflows.get(ci_path)
@@ -532,6 +536,12 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
             config = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", files.read(name) or "", flags=re.DOTALL)
             if CONFIG_RETRY.search(config):
                 found(name, "sets a test retry")
+
+
+def literal_inputs(text: str, key: str) -> list[str]:
+    """The literal values a workflow gives an action input such as `node-version`; comments and expressions are skipped."""
+    values = re.findall(rf"\b{key}:\s*['\"]?([^'\"\s#]+)", _labels_text(text))
+    return [value for value in values if not value.startswith("${{")]
 
 
 def _labels_text(text: str) -> str:

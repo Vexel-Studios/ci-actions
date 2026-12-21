@@ -220,6 +220,27 @@ class ConformanceTest(unittest.TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assertIn("bun.lock does not parse: package `", found[0])
 
+    def test_standard_3_holds_a_workflow_that_installs_its_own_bun_to_the_standard(self):
+        # A deploy workflow that runs setup-bun itself, outside the shared setup action, kept the old Bun after the move.
+        self.standard_3(self.LOCK)
+        deploy = "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n      - uses: oven-sh/setup-bun@v2\n        with:\n          %s\n"
+        three = STANDARDS["3"]
+        for name, line, expected in (
+            ("the old Bun", "bun-version: 1.4.5", [f".github/workflows/deploy.yml sets bun-version 1.4.5; the standard is bun@{three.bun}"]),
+            ("the standard's Bun, quoted", f"bun-version: '{three.bun}'", []),
+            ("latest", "bun-version: latest", [f".github/workflows/deploy.yml sets bun-version latest; the standard is bun@{three.bun}"]),
+            ("an expression", "bun-version: ${{ env.BUN }}", []),
+            ("the package.json's packageManager", "bun-version-file: package.json", []),
+            ("a comment", "# bun-version: 1.4.5", []),
+        ):
+            with self.subTest(name):
+                self.write(".github/workflows/deploy.yml", deploy % line)
+                self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], expected)
+        # Standards 1 and 2 never checked these lines, so a repository that declares one is not held to them now.
+        self.write(".github/workflows/deploy.yml", deploy % "bun-version: 1.4.4")
+        self.write(".github/vexel-ci.json", json.dumps({"standard": "2", "kind": "typescript"}))
+        self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], [])
+
     def test_standard_3_keeps_vitest_and_the_vite_alias_on_the_versions_vite_plus_uses(self):
         self.standard_3(self.LOCK)
         value = json.loads((self.root / "package.json").read_text())
