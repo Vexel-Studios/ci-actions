@@ -538,21 +538,65 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
                 found(name, "sets a test retry")
 
 
+# A mapping key with its value on the same line (`bun-version: 1.4.5`, `"bun-version": "1.4.5"`), and the `with:` key that
+# opens a step's or a reusable workflow call's inputs.
+INPUT_ENTRY = re.compile(r"""^[ \t]*(?P<quote>["']?)(?P<key>[\w-]+)(?P=quote):(?:[ \t]+(?P<value>.*))?$""")
+WITH_KEY = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)with:[ \t]*(?P<rest>.*)$")
+
+
 def literal_inputs(text: str, key: str) -> list[str]:
-    """The literal values a workflow gives an action input such as `node-version`, written as a block mapping key
-    (`node-version: 26`, also after `- `) or in a flow mapping (`with: {node-version: 26}`), the key bare or quoted. The
-    value must be on the key's line: a reusable workflow's `inputs:` declares the key with nothing after it. A key inside
-    a command (`run: echo node-version: 22`) or longer name (`custom-node-version`) is not the input. Comments and
-    expressions are skipped."""
-    pattern = rf"""
-        (?: ^[ \t]* (?:-[ \t]+)?   # a block mapping key, maybe a list item's first key
-          | [{{,][ \t]*            # or a key in a flow mapping
-        )
-        (?P<quote>["']?){re.escape(key)}(?P=quote):[ \t]+
-        ["']?(?P<value>[^'"\s#,}}\]]+)
-    """
-    values = (match.group("value") for match in re.finditer(pattern, _labels_text(text), re.MULTILINE | re.VERBOSE))
-    return [value for value in values if "${{" not in value]
+    """The literal values a workflow gives an action or reusable workflow input such as `node-version`: a key of a
+    `with:` mapping, written as a block (`with:` then `node-version: 26` below it) or as a flow mapping on the `with:`
+    line (`with: {node-version: 26}`). Everything else that names the key is not that input: an `inputs:` declaration, a
+    matrix, a command or script (`run:`), a longer name (`custom-node-version`). Comments are skipped, and so is a value
+    with an expression (`${{ ... }}`), which this check cannot read."""
+    values = []
+    with_column = entry_column = None
+    for line in _labels_text(text).splitlines():
+        if not line.strip():
+            continue
+        column = len(line) - len(line.lstrip(" \t-"))
+        if with_column is not None and column <= with_column:
+            with_column = entry_column = None
+        if with_column is not None:
+            entry_column = column if entry_column is None else entry_column
+            entry = INPUT_ENTRY.match(line)
+            if column == entry_column and entry and entry["key"] == key:
+                values.append(entry["value"] or "")
+            continue
+        found = WITH_KEY.match(line)
+        if not found:
+            continue
+        rest = found["rest"].strip()
+        if not rest:
+            with_column = len(found["indent"])
+        elif rest.startswith("{") and rest.endswith("}"):
+            for item in _flow_items(rest[1:-1]):
+                entry = INPUT_ENTRY.match(item)
+                if entry and entry["key"] == key:
+                    values.append(entry["value"] or "")
+    values = [_unquoted(value.strip()) for value in values]
+    return [value for value in values if value and "${{" not in value]
+
+
+def _unquoted(value: str) -> str:
+    quoted = len(value) > 1 and value[0] == value[-1] and value[0] in "'\""
+    return value[1:-1] if quoted else value
+
+
+def _flow_items(text: str) -> list[str]:
+    """A one-line flow mapping's `key: value` items, split at its commas outside quotes. A comma inside an expression
+    splits off only a piece that still holds `${{` or no key."""
+    items, quote, start = [], "", 0
+    for index, char in enumerate(text):
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == ",":
+            items.append(text[start:index])
+            start = index + 1
+    return items + [text[start:]]
 
 
 def _labels_text(text: str) -> str:

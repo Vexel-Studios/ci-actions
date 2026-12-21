@@ -223,36 +223,55 @@ class ConformanceTest(unittest.TestCase):
     def test_standard_3_holds_a_workflow_that_installs_its_own_bun_to_the_standard(self):
         # A deploy workflow that runs setup-bun itself, outside the shared setup action, kept the old Bun after the move.
         self.standard_3(self.LOCK)
-        deploy = "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n      - uses: oven-sh/setup-bun@v2\n        with:\n          %s\n"
         three = STANDARDS["3"]
         old = f".github/workflows/deploy.yml sets bun-version 1.4.5; the standard is bun@{three.bun}"
-        for name, line, expected in (
-            ("the old Bun", "bun-version: 1.4.5", [old]),
-            ("the standard's Bun, quoted", f"bun-version: '{three.bun}'", []),
-            ("latest", "bun-version: latest", [f".github/workflows/deploy.yml sets bun-version latest; the standard is bun@{three.bun}"]),
-            ("an expression", "bun-version: ${{ env.BUN }}", []),
-            ("the package.json's packageManager", "bun-version-file: package.json", []),
-            ("a comment", "# bun-version: 1.4.5", []),
-            ("a flow mapping", f"{{bun-version: {three.bun}, no-cache: true}}", []),
-            ("a flow mapping without spaces", f"{{bun-version: {three.bun},no-cache: true}}", []),
-            ("a flow mapping with the old Bun", "{ no-cache: true, bun-version: 1.4.5 }", [old]),
-            ("a quoted key", '"bun-version": "1.4.5"', [old]),
-            ("a list item's key", "- bun-version: 1.4.5", [old]),
-            ("a version built from an expression", "bun-version: v${{ env.BUN }}", []),
-            ("another input whose name ends in the key", "custom-bun-version: 1.4.5", []),
-            ("the key inside a command", "run: echo bun-version:diagnostic bun-version: 1.4.5", []),
+
+        def reported(workflow):
+            self.write(".github/workflows/deploy.yml", workflow)
+            return [f.message for f in self.findings() if "bun-version" in f.message]
+
+        steps = "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n%s"
+        setup_bun = steps % "      - uses: oven-sh/setup-bun@v2\n        with:%s\n"
+        for name, inputs, expected in (
+            ("the old Bun", "\n          bun-version: 1.4.5", [old]),
+            ("the standard's Bun, quoted", f"\n          bun-version: '{three.bun}'", []),
+            ("latest", "\n          bun-version: latest", [f".github/workflows/deploy.yml sets bun-version latest; the standard is bun@{three.bun}"]),
+            ("a quoted key", '\n          "bun-version": "1.4.5"', [old]),
+            ("an expression", "\n          bun-version: ${{ env.BUN }}", []),
+            ("a version built from an expression", "\n          bun-version: v${{ env.BUN }}", []),
+            ("words before an expression", "\n          bun-version: selected value ${{ env.BUN }}", []),
+            ("the package.json's packageManager", "\n          bun-version-file: package.json", []),
+            ("another input whose name ends in the key", "\n          custom-bun-version: 1.4.5", []),
+            ("a comment", "\n          # bun-version: 1.4.5", []),
+            ("a flow mapping", f" {{bun-version: {three.bun}, no-cache: true}}", []),
+            ("a flow mapping without spaces", f" {{bun-version: {three.bun},no-cache: true}}", []),
+            ("a flow mapping with the old Bun", " { no-cache: true, bun-version: 1.4.5 }", [old]),
+            ("a flow mapping with an expression beside the old Bun", " {bun-version: 1.4.5, token: ${{ github.token }}}", [old]),
+            ("a flow mapping whose quoted value names the key", ' {args: "a, bun-version: 1.4.5"}', []),
         ):
             with self.subTest(name):
-                self.write(".github/workflows/deploy.yml", deploy % line)
-                self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], expected)
-        # A reusable workflow that declares the input names the key with no value on its line.
-        self.write(".github/workflows/deploy.yml", "on:\n  workflow_call:\n    inputs:\n      bun-version:\n        type: string\n"
-                   + deploy % "bun-version: ${{ inputs.bun-version }}")
-        self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], [])
+                self.assertEqual(reported(setup_bun % inputs), expected)
+        for name, workflow, expected in (
+            ("a step whose first key is with, then another step",
+             steps % f"      - with:\n          bun-version: {three.bun}\n        uses: oven-sh/setup-bun@v2\n"
+             "      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: 1.4.5\n", [old]),
+            ("an input's multi-line value that names the key",
+             steps % "      - uses: actions/github-script@v8\n        with:\n          script: |\n            bun-version: 1.4.5\n", []),
+            ("a reusable workflow's call", "jobs:\n  deploy:\n    uses: ./.github/workflows/build.yml\n    with:\n      bun-version: 1.4.5\n", [old]),
+            ("the key inside a command", steps % "      - run: echo foo, bun-version: 1.4.5 bun-version:diagnostic\n", []),
+            ("the key inside a block scalar", steps % "      - run: |\n          echo \"{bun-version: 1.4.5}\"\n          bun-version: 1.4.5\n", []),
+            ("a reusable workflow's input declaration",
+             "on:\n  workflow_call:\n    inputs:\n      bun-version:\n        type: string\n"
+             + setup_bun % "\n          bun-version: ${{ inputs.bun-version }}", []),
+            ("a reusable workflow's input declared in a flow mapping",
+             "on:\n  workflow_call:\n    inputs:\n      bun-version: { type: string, required: true }\n"
+             + setup_bun % "\n          bun-version: ${{ inputs.bun-version }}", []),
+        ):
+            with self.subTest(name):
+                self.assertEqual(reported(workflow), expected)
         # Standards 1 and 2 never checked these lines, so a repository that declares one is not held to them now.
-        self.write(".github/workflows/deploy.yml", deploy % "bun-version: 1.4.4")
         self.write(".github/vexel-ci.json", json.dumps({"standard": "2", "kind": "typescript"}))
-        self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], [])
+        self.assertEqual(reported(setup_bun % "\n          bun-version: 1.4.4"), [])
 
     def test_standard_3_keeps_vitest_and_the_vite_alias_on_the_versions_vite_plus_uses(self):
         self.standard_3(self.LOCK)
