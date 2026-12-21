@@ -539,11 +539,14 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
 
 
 def literal_inputs(text: str, key: str) -> list[str]:
-    """The literal values a workflow gives an action input such as `node-version`; comments and expressions are skipped.
-    The value must be on the key's own line: a reusable workflow's `inputs:` declares the key with nothing after it."""
-    values = re.findall(rf"\b{re.escape(key)}:[ \t]*['\"]?([^'\"\s#]+)", _labels_text(text))
-    # `with: {bun-version: 1.5.0}` leaves the flow mapping's `}` or `,` on the value.
-    return [value.rstrip(",}]") for value in values if not value.startswith("${{")]
+    """The literal values a workflow gives an action input such as `node-version`, written as a block mapping key
+    (`node-version: 26`, also after `- `) or in a flow mapping (`with: {node-version: 26}`), the key bare or quoted. The
+    value must be on the key's line: a reusable workflow's `inputs:` declares the key with nothing after it. A key inside
+    a command (`run: echo node-version: 22`) or longer name (`custom-node-version`) is not the input. Comments and
+    expressions are skipped."""
+    pattern = rf"""(?:^[ \t]*(?:-[ \t]+)?|[{{,][ \t]*)(["']?){re.escape(key)}\1:[ \t]+["']?([^'"\s#,}}\]]+)"""
+    values = (match.group(2) for match in re.finditer(pattern, _labels_text(text), re.MULTILINE))
+    return [value for value in values if not value.startswith("${{")]
 
 
 def _labels_text(text: str) -> str:

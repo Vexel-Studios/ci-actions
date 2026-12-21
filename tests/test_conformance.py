@@ -225,14 +225,20 @@ class ConformanceTest(unittest.TestCase):
         self.standard_3(self.LOCK)
         deploy = "jobs:\n  deploy:\n    runs-on: ${{ fromJSON(vars.CI_RUNS_ON) }}\n    steps:\n      - uses: oven-sh/setup-bun@v2\n        with:\n          %s\n"
         three = STANDARDS["3"]
+        old = f".github/workflows/deploy.yml sets bun-version 1.4.5; the standard is bun@{three.bun}"
         for name, line, expected in (
-            ("the old Bun", "bun-version: 1.4.5", [f".github/workflows/deploy.yml sets bun-version 1.4.5; the standard is bun@{three.bun}"]),
+            ("the old Bun", "bun-version: 1.4.5", [old]),
             ("the standard's Bun, quoted", f"bun-version: '{three.bun}'", []),
             ("latest", "bun-version: latest", [f".github/workflows/deploy.yml sets bun-version latest; the standard is bun@{three.bun}"]),
             ("an expression", "bun-version: ${{ env.BUN }}", []),
             ("the package.json's packageManager", "bun-version-file: package.json", []),
             ("a comment", "# bun-version: 1.4.5", []),
             ("a flow mapping", f"{{bun-version: {three.bun}, no-cache: true}}", []),
+            ("a flow mapping without spaces", f"{{bun-version: {three.bun},no-cache: true}}", []),
+            ("a flow mapping with the old Bun", "{ no-cache: true, bun-version: 1.4.5 }", [old]),
+            ("a quoted key", '"bun-version": "1.4.5"', [old]),
+            ("another input whose name ends in the key", "custom-bun-version: 1.4.5", []),
+            ("the key inside a command", "run: echo bun-version:diagnostic bun-version: 1.4.5", []),
         ):
             with self.subTest(name):
                 self.write(".github/workflows/deploy.yml", deploy % line)
