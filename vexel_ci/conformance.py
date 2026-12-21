@@ -43,7 +43,7 @@ KINDS = ("typescript", "native")
 # Every rule the check knows, with the standard's section that states it. Deviations name these IDs.
 RULES = {
     "manifest": "The repository describes itself in .github/vexel-ci.json",
-    "toolchain.bun": "Bun at the standard's version (packageManager)",
+    "toolchain.bun": "Bun at the standard's version (packageManager; from standard 3, workflows' bun-version)",
     "toolchain.vite-plus": "vite-plus at the standard's version",
     "toolchain.upgrade": "A tool still at the version before the standard's, accepted while consumers move",
     "toolchain.code-style": "@vexel-studios/code-style at the standard's version",
@@ -285,6 +285,11 @@ def check_toolchain(files: Files, toolchain: Any, workflows: dict[str, str], fin
         check_vite_plus_bundle(package, toolchain, findings)
     if toolchain.portable_lock:
         check_lock(files, findings)
+    if toolchain.workflow_bun:
+        for path, text in workflows.items():
+            for value in literal_inputs(text, "bun-version"):
+                if value != toolchain.bun:
+                    findings.append(Finding("toolchain.bun", f"{path} sets bun-version {value}; the standard is bun@{toolchain.bun}"))
     scripts = [name for name, command in (package.get("scripts") or {}).items() if "vp run" in str(command)]
     if scripts:
         findings.append(Finding("toolchain.task-runner", f"Root scripts use `vp run`: {', '.join(sorted(scripts))}"))
@@ -381,9 +386,8 @@ def check_workflows(
         for job in workflow_jobs(text):
             if "blacksmith-" in job.runs_on:
                 findings.append(Finding("runners.no-fixed-blacksmith", f"{path}: job `{job.name}` is fixed to Blacksmith ({job.runs_on})"))
-        for value in re.findall(r"node-version:\s*['\"]?([^'\"\s#]+)", _labels_text(text)):
-            # An expression (`${{ env.NODE }}`) is not a version this check can read.
-            if not value.startswith("${{") and value.split(".")[0] != node_major:
+        for value in literal_inputs(text, "node-version"):
+            if value.split(".")[0] != node_major:
                 findings.append(Finding("toolchain.node", f"{path} sets node-version {value}; the standard is Node {node_major}"))
 
     ci = workflows.get(ci_path)
@@ -532,6 +536,77 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
             config = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", files.read(name) or "", flags=re.DOTALL)
             if CONFIG_RETRY.search(config):
                 found(name, "sets a test retry")
+
+
+# A mapping key with its value on the same line (`bun-version: 1.4.5`, `"bun-version": "1.4.5"`), and the `with:` key that
+# opens a step's or a reusable workflow call's inputs.
+INPUT_ENTRY = re.compile(r"""^[ \t]*(?P<quote>["']?)(?P<key>[\w-]+)(?P=quote):[ \t]+(?P<value>.+)$""")
+WITH_KEY = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)with:[ \t]*(?P<rest>.*)$")
+# An unquoted block scalar's header (`|`, `>-`, `|2+`, `>-2`): the value is on the lines below, which are not read.
+BLOCK_SCALAR_HEADER = re.compile(r"^[|>](?:[1-9][+-]?|[+-][1-9]?)?$")
+
+
+def literal_inputs(text: str, key: str) -> list[str]:
+    """The literal values a workflow gives an action or reusable workflow input such as `node-version`. It reads lines,
+    not YAML: a key of the block below a `with:` key (`with:` then `node-version: 26`), or of a flow mapping on the
+    `with:` line (`with: {node-version: 26}`), wherever that `with:` sits, so one in a matrix entry or a script's text
+    reads like a step's. A key outside a `with:` (an `inputs:` declaration, a matrix value, a `run:` line), a longer name
+    (`custom-node-version`), a block scalar (`node-version: |`) and a flow mapping over several lines are not read.
+    Comments are skipped, and so is a value with an expression (`${{ ... }}`), which this check cannot read."""
+    values = []
+    with_column = entry_column = None
+    for line in _labels_text(text).splitlines():
+        if not line.strip():
+            continue
+        column = len(line) - len(line.lstrip(" \t"))
+        if with_column is not None and column <= with_column:
+            with_column = entry_column = None
+        if with_column is not None:
+            if entry_column is None:
+                entry_column = column
+            entry = INPUT_ENTRY.match(line)
+            if column == entry_column and entry and entry["key"] == key:
+                values.append(entry["value"])
+            continue
+        found = WITH_KEY.match(line)
+        if not found:
+            continue
+        rest = found["rest"].strip()
+        if not rest:
+            with_column = len(found["indent"])
+        elif rest.startswith("{") and rest.endswith("}"):
+            for item in _flow_items(rest[1:-1]):
+                entry = INPUT_ENTRY.match(item)
+                if entry and entry["key"] == key:
+                    values.append(entry["value"])
+    values = [value.strip() for value in values]
+    values = [_unquoted(value) for value in values if not BLOCK_SCALAR_HEADER.match(value)]
+    return [value for value in values if value and "${{" not in value]
+
+
+def _unquoted(value: str) -> str:
+    quoted = len(value) > 1 and value[0] == value[-1] and value[0] in "'\""
+    return value[1:-1] if quoted else value
+
+
+def _flow_items(text: str) -> list[str]:
+    """A one-line flow mapping's `key: value` items, split at its commas outside quotes. A backslash in a double-quoted
+    value escapes the next character; single quotes keep it literal, as in YAML. A comma inside an expression splits
+    off only a piece that still holds `${{` or no key."""
+    items, quote, escaped, start = [], "", False, 0
+    for index, char in enumerate(text):
+        if escaped:
+            escaped = False
+        elif quote == '"' and char == "\\":
+            escaped = True
+        elif quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == ",":
+            items.append(text[start:index])
+            start = index + 1
+    return items + [text[start:]]
 
 
 def _labels_text(text: str) -> str:

@@ -112,12 +112,25 @@ Vitest where the root package.json pins it (a dependency, the root's catalogs, `
 where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.4001`. Pins left at
 standard 2's versions install a second Vite core and a second Vitest.
 
+And it checks every literal `bun-version:` in `.github/workflows` against the standard's Bun (`toolchain.bun`). A
+workflow that runs `oven-sh/setup-bun` itself, such as a deploy, otherwise keeps installing the old Bun after
+`packageManager` moves. The check reads lines, not YAML. It reads a key of the block below a `with:` key
+(`bun-version: 1.4.5`, the key quoted or not), or of a flow mapping on the `with:` line itself
+(`with: { bun-version: 1.4.5 }`). That is where a step or a reusable workflow call gives an input, but any `with:`
+counts: one in a matrix entry (`strategy.matrix.include`) or written in a script's text is read the same way. A key
+outside a `with:` (an `inputs:` declaration, a matrix value, a `run:` line), a longer input name such as
+`custom-bun-version`, a block scalar (`bun-version: |`), a flow mapping over several lines, a value with an expression
+(`${{ ... }}`) and `bun-version-file` are not checked. Standards 1 and 2 do not check these lines. `toolchain.node`
+reads `node-version` the same way, in every standard.
+
 Moving a repository to standard 3:
 
 1. Set the versions above, Vitest 5.1.2, the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
    `"standard": "3"` in `.github/vexel-ci.json`. Move the `@vitest/*` packages the repository pins (such as
-   `@vitest/coverage-v8`) to 5.1.2 by hand: conformance checks only `vitest` itself. Use `setup` and `conformance`
-   from the release that adds standard 3 or later: an older `setup` fails on a standard it does not know.
+   `@vitest/coverage-v8`) to 5.1.2 by hand: conformance checks only `vitest` itself. Change every existing reference
+   to `setup` and `conformance`, wherever a workflow uses one (`setup` in deploys too), to the release that adds
+   standard 3 or later: an older `setup` fails on a standard it does not know. Set any literal `bun-version:` in the
+   workflows to 1.5.0.
 2. Run `bun install`, then conformance (`python3 -I run.py vexel_ci.conformance --root <checkout>`).
 3. A `toolchain.lock-platforms` finding that names packages means the lock leaves out a platform binary, or holds it
    at another version than an exact pin names. The usual cause is a release younger than the repository's

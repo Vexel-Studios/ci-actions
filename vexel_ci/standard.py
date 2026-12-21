@@ -32,6 +32,9 @@ class Toolchain:
     vite_core: str = ""
     # The text bun.lock must lock every platform binary of each locked package (bun_lock.py).
     portable_lock: bool = False
+    # A literal `bun-version:` in any workflow must be `bun`: a deploy workflow that runs setup-bun itself, outside the
+    # setup action, otherwise keeps the old Bun after a repository moves.
+    workflow_bun: bool = False
 
 
 STANDARDS = {
@@ -48,7 +51,7 @@ STANDARDS = {
     # without an error, so this standard also checks the lock (portable_lock).
     "3": Toolchain(
         bun="1.5.0", node_major="26", vite_plus="1.11.1", code_style="1.0.4", turbo="2.11.17", tsrs="7.1.0",
-        vitest="5.1.2", vite_core="8.4.4001", portable_lock=True,
+        vitest="5.1.2", vite_core="8.4.4001", portable_lock=True, workflow_bun=True,
     ),
 }
 LATEST = "2"
