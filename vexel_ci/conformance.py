@@ -540,7 +540,7 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
 
 # A mapping key with its value on the same line (`bun-version: 1.4.5`, `"bun-version": "1.4.5"`), and the `with:` key that
 # opens a step's or a reusable workflow call's inputs.
-INPUT_ENTRY = re.compile(r"""^[ \t]*(?P<quote>["']?)(?P<key>[\w-]+)(?P=quote):(?:[ \t]+(?P<value>.*))?$""")
+INPUT_ENTRY = re.compile(r"""^[ \t]*(?P<quote>["']?)(?P<key>[\w-]+)(?P=quote):[ \t]+(?P<value>.+)$""")
 WITH_KEY = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)with:[ \t]*(?P<rest>.*)$")
 
 
@@ -548,21 +548,23 @@ def literal_inputs(text: str, key: str) -> list[str]:
     """The literal values a workflow gives an action or reusable workflow input such as `node-version`: a key of a
     `with:` mapping, written as a block (`with:` then `node-version: 26` below it) or as a flow mapping on the `with:`
     line (`with: {node-version: 26}`). Everything else that names the key is not that input: an `inputs:` declaration, a
-    matrix, a command or script (`run:`), a longer name (`custom-node-version`). Comments are skipped, and so is a value
-    with an expression (`${{ ... }}`), which this check cannot read."""
+    matrix, a `run:` line, a longer name (`custom-node-version`). A script's text is not parsed: a `with:` written in it
+    reads like one. Comments are skipped, and so is a value with an expression (`${{ ... }}`), which this check cannot
+    read."""
     values = []
     with_column = entry_column = None
     for line in _labels_text(text).splitlines():
         if not line.strip():
             continue
-        column = len(line) - len(line.lstrip(" \t-"))
+        column = len(line) - len(line.lstrip(" \t"))
         if with_column is not None and column <= with_column:
             with_column = entry_column = None
         if with_column is not None:
-            entry_column = column if entry_column is None else entry_column
+            if entry_column is None:
+                entry_column = column
             entry = INPUT_ENTRY.match(line)
             if column == entry_column and entry and entry["key"] == key:
-                values.append(entry["value"] or "")
+                values.append(entry["value"])
             continue
         found = WITH_KEY.match(line)
         if not found:
@@ -574,7 +576,7 @@ def literal_inputs(text: str, key: str) -> list[str]:
             for item in _flow_items(rest[1:-1]):
                 entry = INPUT_ENTRY.match(item)
                 if entry and entry["key"] == key:
-                    values.append(entry["value"] or "")
+                    values.append(entry["value"])
     values = [_unquoted(value.strip()) for value in values]
     return [value for value in values if value and "${{" not in value]
 

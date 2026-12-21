@@ -117,9 +117,9 @@ A workflow that runs `oven-sh/setup-bun` itself, such as a deploy, otherwise kee
 `packageManager` moves. It reads the input where a workflow gives it, in a step's or a reusable workflow call's
 `with:`: a key of the block below `with:` (`bun-version: 1.4.5`, the key quoted or not), or of a flow mapping on the
 `with:` line itself (`with: { bun-version: 1.4.5 }`). Nothing else that names the key is read: an `inputs:` declaration,
-a matrix, a command (`run:`), or a longer input name such as `custom-bun-version`. A value with an expression
-(`${{ ... }}`) and `bun-version-file` are not checked. Standards 1 and 2 do not check these lines.
-`toolchain.node` reads `node-version` the same way.
+a matrix, a `run:` line, or a longer input name such as `custom-bun-version`. A value with an expression (`${{ ... }}`)
+and `bun-version-file` are not checked. Standards 1 and 2 do not check these lines. `toolchain.node` reads
+`node-version` the same way, in every standard.
 
 Moving a repository to standard 3:
 

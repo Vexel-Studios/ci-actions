@@ -252,9 +252,9 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(reported(setup_bun % inputs), expected)
         for name, workflow, expected in (
-            ("a step whose first key is with, then another step",
-             steps % f"      - with:\n          bun-version: {three.bun}\n        uses: oven-sh/setup-bun@v2\n"
-             "      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: 1.4.5\n", [old]),
+            ("a step whose first key is with, then a script naming the key",
+             steps % "      - with:\n          bun-version: 1.4.5\n        uses: oven-sh/setup-bun@v2\n"
+             "      - run: |\n          bun-version: 1.4.4\n", [old]),
             ("an input's multi-line value that names the key",
              steps % "      - uses: actions/github-script@v8\n        with:\n          script: |\n            bun-version: 1.4.5\n", []),
             ("a reusable workflow's call", "jobs:\n  deploy:\n    uses: ./.github/workflows/build.yml\n    with:\n      bun-version: 1.4.5\n", [old]),
