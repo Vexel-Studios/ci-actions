@@ -114,10 +114,10 @@ standard 2's versions install a second Vite core and a second Vitest.
 
 And it checks every literal `bun-version:` in `.github/workflows` against the standard's Bun (`toolchain.bun`).
 A workflow that runs `oven-sh/setup-bun` itself, such as a deploy, otherwise keeps installing the old Bun after
-`packageManager` moves. It reads the input as a workflow writes it to an action: a mapping key on its own line
-(`bun-version: 1.4.5`, quoted or not) or in a flow mapping (`with: { bun-version: 1.4.5 }`), with the value on the same
-line. An expression (`${{ ... }}`), `bun-version-file`, a longer input name such as `custom-bun-version`, and the words
-inside a command are not checked. Standards 1 and 2 do not check these lines.
+`packageManager` moves. It reads a mapping key at the start of a line (after indentation or `- `) or after `{` or `,`
+in a flow mapping (`with: { bun-version: 1.4.5 }`), quoted or not, with the value on the same line. A value with an
+expression (`${{ ... }}`), `bun-version-file`, a longer input name such as `custom-bun-version`, and a key after other
+words on its line (`run: echo bun-version: 1.4.5`) are not checked. Standards 1 and 2 do not check these lines.
 
 Moving a repository to standard 3:
 

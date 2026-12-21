@@ -237,6 +237,8 @@ class ConformanceTest(unittest.TestCase):
             ("a flow mapping without spaces", f"{{bun-version: {three.bun},no-cache: true}}", []),
             ("a flow mapping with the old Bun", "{ no-cache: true, bun-version: 1.4.5 }", [old]),
             ("a quoted key", '"bun-version": "1.4.5"', [old]),
+            ("a list item's key", "- bun-version: 1.4.5", [old]),
+            ("a version built from an expression", "bun-version: v${{ env.BUN }}", []),
             ("another input whose name ends in the key", "custom-bun-version: 1.4.5", []),
             ("the key inside a command", "run: echo bun-version:diagnostic bun-version: 1.4.5", []),
         ):

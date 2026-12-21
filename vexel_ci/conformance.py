@@ -544,9 +544,15 @@ def literal_inputs(text: str, key: str) -> list[str]:
     value must be on the key's line: a reusable workflow's `inputs:` declares the key with nothing after it. A key inside
     a command (`run: echo node-version: 22`) or longer name (`custom-node-version`) is not the input. Comments and
     expressions are skipped."""
-    pattern = rf"""(?:^[ \t]*(?:-[ \t]+)?|[{{,][ \t]*)(["']?){re.escape(key)}\1:[ \t]+["']?([^'"\s#,}}\]]+)"""
-    values = (match.group(2) for match in re.finditer(pattern, _labels_text(text), re.MULTILINE))
-    return [value for value in values if not value.startswith("${{")]
+    pattern = rf"""
+        (?: ^[ \t]* (?:-[ \t]+)?   # a block mapping key, maybe a list item's first key
+          | [{{,][ \t]*            # or a key in a flow mapping
+        )
+        (?P<quote>["']?){re.escape(key)}(?P=quote):[ \t]+
+        ["']?(?P<value>[^'"\s#,}}\]]+)
+    """
+    values = (match.group("value") for match in re.finditer(pattern, _labels_text(text), re.MULTILINE | re.VERBOSE))
+    return [value for value in values if "${{" not in value]
 
 
 def _labels_text(text: str) -> str:
