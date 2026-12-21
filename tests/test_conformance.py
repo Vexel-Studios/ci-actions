@@ -232,10 +232,15 @@ class ConformanceTest(unittest.TestCase):
             ("an expression", "bun-version: ${{ env.BUN }}", []),
             ("the package.json's packageManager", "bun-version-file: package.json", []),
             ("a comment", "# bun-version: 1.4.5", []),
+            ("a flow mapping", f"{{bun-version: {three.bun}, no-cache: true}}", []),
         ):
             with self.subTest(name):
                 self.write(".github/workflows/deploy.yml", deploy % line)
                 self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], expected)
+        # A reusable workflow that declares the input names the key with no value on its line.
+        self.write(".github/workflows/deploy.yml", "on:\n  workflow_call:\n    inputs:\n      bun-version:\n        type: string\n"
+                   + deploy % "bun-version: ${{ inputs.bun-version }}")
+        self.assertEqual([f.message for f in self.findings() if "bun-version" in f.message], [])
         # Standards 1 and 2 never checked these lines, so a repository that declares one is not held to them now.
         self.write(".github/workflows/deploy.yml", deploy % "bun-version: 1.4.4")
         self.write(".github/vexel-ci.json", json.dumps({"standard": "2", "kind": "typescript"}))

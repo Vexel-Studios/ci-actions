@@ -112,7 +112,7 @@ Vitest where the root package.json pins it (a dependency, the root's catalogs, `
 where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.4001`. Pins left at
 standard 2's versions install a second Vite core and a second Vitest.
 
-And it checks every literal `bun-version:` in the repository's workflows against the standard's Bun (`toolchain.bun`).
+And it checks every literal `bun-version:` in `.github/workflows` against the standard's Bun (`toolchain.bun`).
 A workflow that runs `oven-sh/setup-bun` itself, such as a deploy, otherwise keeps installing the old Bun after
 `packageManager` moves. An expression (`${{ ... }}`) and `bun-version-file` are not checked. Standards 1 and 2 do not
 check these lines.

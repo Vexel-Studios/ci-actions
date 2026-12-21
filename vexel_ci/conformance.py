@@ -539,9 +539,11 @@ def check_test_retries(files: Files, workflows: dict[str, str], scripts: dict[st
 
 
 def literal_inputs(text: str, key: str) -> list[str]:
-    """The literal values a workflow gives an action input such as `node-version`; comments and expressions are skipped."""
-    values = re.findall(rf"\b{key}:\s*['\"]?([^'\"\s#]+)", _labels_text(text))
-    return [value for value in values if not value.startswith("${{")]
+    """The literal values a workflow gives an action input such as `node-version`; comments and expressions are skipped.
+    The value must be on the key's own line: a reusable workflow's `inputs:` declares the key with nothing after it."""
+    values = re.findall(rf"\b{re.escape(key)}:[ \t]*['\"]?([^'\"\s#]+)", _labels_text(text))
+    # `with: {bun-version: 1.5.0}` leaves the flow mapping's `}` or `,` on the value.
+    return [value.rstrip(",}]") for value in values if not value.startswith("${{")]
 
 
 def _labels_text(text: str) -> str:
