@@ -44,14 +44,15 @@ STANDARDS = {
     # 13 December 2026 (Levi): Node 26, LTS since 28 October 2026. Node 24 parses a package's whole package.json again for
     # each file imported from it; on 26.15.0 pulse-onboard's test suites took 21% less CPU than on 24.22.2.
     "2": Toolchain(bun="1.4.5", node_major="26", vite_plus="1.8.0", code_style="1.0.4", turbo="2.11.10"),
-    # 20 December 2026, a candidate: Bun 1.5.0 (18 December), vite-plus 1.11.1 (18 December: four high-severity
-    # fixes in vp's own downloads and config reads; tsrs 7.1.0-rc.5, Oxlint 1.98, Oxfmt 0.83, Vitest 5.1.2),
+    # 20 December 2026, a candidate: Bun 1.5.0 (18 December), vite-plus 1.12.0 (24 December, in this
+    # candidate since 31 December: the first version without GHSA-wjh6-3hx9-jchm, which makes the install scanner
+    # refuse 1.11.1; tsrs 7.1.0, Oxlint 1.99, Oxfmt 0.84, Vitest 5.1.2),
     # tsrs 7.1.0 (18 December) and Turbo 2.11.17 (17 December: `--affected` fixes for Bun workspaces). A lock
     # written while a release's platform binaries are inside a consumer's minimumReleaseAge leaves them out
     # without an error, so this standard also checks the lock (portable_lock).
     "3": Toolchain(
-        bun="1.5.0", node_major="26", vite_plus="1.11.1", code_style="1.0.4", turbo="2.11.17", tsrs="7.1.0",
-        vitest="5.1.2", vite_core="8.4.4001", portable_lock=True, workflow_bun=True,
+        bun="1.5.0", node_major="26", vite_plus="1.12.0", code_style="1.0.4", turbo="2.11.17", tsrs="7.1.0",
+        vitest="5.1.2", vite_core="8.4.5000", portable_lock=True, workflow_bun=True,
     ),
 }
 LATEST = "2"
