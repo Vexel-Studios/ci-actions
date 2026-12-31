@@ -83,7 +83,7 @@ after consumers have verified it: it moves `LATEST` and `templates/vexel-ci.json
 | Tool | Standard 2 | Standard 3 | Why |
 | --- | --- | --- | --- |
 | Bun (`packageManager`) | 1.4.5 | 1.5.0 | [Bun 1.5](https://bun.com/blog/bun-v1.5): security fixes in the package manager, TLS and HTTP since 1.4.5; `--frozen-lockfile` also fails when a direct dependency is locked outside its range; on Linux only the host's libc build is installed. Breaking for tests: async assertions in `bun test` need an `await` |
-| vite-plus | 1.8.0 | 1.11.1 | [1.11.1](https://github.com/voidzero-dev/vite-plus/releases/tag/v1.11.1) fixes four high-severity issues in `vp`'s own downloads and config reads; depends on Vitest 5.1.2 and vite-plus-core 8.4.4001, bundles Oxlint 1.98.0, Oxfmt 0.83.0 and tsrs 7.1.0-rc.5 |
+| vite-plus | 1.8.0 | 1.12.0 | [1.12.0](https://github.com/voidzero-dev/vite-plus/releases/tag/v1.12.0) is the first version without [GHSA-wjh6-3hx9-jchm](https://github.com/voidzero-dev/vite-plus/security/advisories/GHSA-wjh6-3hx9-jchm) (high), and 1.11.1 fixed four more, all in `vp`'s own downloads and config reads; depends on Vitest 5.1.2, vite-plus-core 8.4.5000 and tsrs 7.1.0, bundles Oxlint 1.99.0 and Oxfmt 0.84.0 |
 | tsrs, where the root package.json or its catalogs pin it | not checked | 7.1.0 | [7.1.0](https://github.com/oxc-project/tsrs/releases/tag/v7.1.0), the first stable release (TypeScript 7.1.2) |
 | Turbo | 2.11.10 | 2.11.17 | [2.11.15–2.11.17](https://github.com/vercel/turborepo/releases/tag/v2.11.17): `--affected` across the whole graph and every Bun copy of a package |
 | Node | 26 | 26 | unchanged |
@@ -101,20 +101,20 @@ December 2026. A frozen install of such a lock still passes on the Linux runner.
 gets no `vp` or `tsrs` binary, or the binary of the version locked before: vite-plus 1.8.0's binary under vite-plus
 1.11.1's JavaScript.
 
-The rule reads the lock; it installs nothing and runs nothing. The candidate was verified on a throwaway copy of
+The rule reads the lock; it installs nothing and runs nothing. The candidate, then with vite-plus 1.11.1, was verified on a throwaway copy of
 a consumer repository on Linux: conformance, a native `bun install --frozen-lockfile`, and
 `bun install --frozen-lockfile --os=darwin --cpu=arm64` (and `--os=win32 --cpu=x64`). Those cross-target installs
 show which binaries a Mac or Windows machine resolves from the lock. They do not run those binaries on a Mac or on
 Windows.
 
-It also checks Vitest and the `vite` alias against what vite-plus 1.11.1 depends on (`toolchain.vite-plus-bundle`):
+It also checks Vitest and the `vite` alias against what vite-plus 1.12.0 depends on (`toolchain.vite-plus-bundle`):
 Vitest where the root package.json pins it (a dependency, the root's catalogs, `overrides` or `resolutions`), and `vite`
-where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.4001`. Pins left at
+where `overrides` or `resolutions` pin it, which must be `npm:@voidzero-dev/vite-plus-core@8.4.5000`. Pins left at
 standard 2's versions install a second Vite core and a second Vitest.
 
 Moving a repository to standard 3:
 
-1. Set the versions above, Vitest 5.1.2, the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.4001`, and
+1. Set the versions above, Vitest 5.1.2, the `vite` alias `npm:@voidzero-dev/vite-plus-core@8.4.5000`, and
    `"standard": "3"` in `.github/vexel-ci.json`. Move the `@vitest/*` packages the repository pins (such as
    `@vitest/coverage-v8`) to 5.1.2 by hand: conformance checks only `vitest` itself. Use `setup` and `conformance`
    from the release that adds standard 3 or later: an older `setup` fails on a standard it does not know.
@@ -131,13 +131,15 @@ Moving a repository to standard 3:
    other dependency, direct or indirect, keeps the age gate and the advisory scanner; no package is exempted by name
    alone. A finding that there is no text `bun.lock`, or that it does not parse, needs a text lock written again
    (`bun install --save-text-lockfile`, then remove any `bun.lockb`), not a wait.
-4. Run `vp check --fix --continue-on-error` once, as vite-plus 1.10.0 and 1.11.0 advise. Oxlint 1.98, Oxfmt 0.83
+4. Run `vp check --fix --continue-on-error` once, as vite-plus 1.10.0, 1.11.0 and 1.12.0 advise. Oxlint 1.99, Oxfmt 0.84
    and tsrs can report or reformat code that passed before. Commit the formatting on its own.
 5. Note vite-plus's behaviour changes:
    - Cached `vp run` tasks no longer receive `GITHUB_*`, `*_TOKEN` and most `VP_*` variables (1.9.0).
    - `vp check`, `vp lint` and `vp fmt` read the `lint` and `fmt` sections of `vite.config.*` as literals. Plugins can
      no longer add them, and code that runs only inside the Oxlint or Oxfmt process no longer runs (1.10.0, 1.11.1).
    - A bare `vp lint --no-ignore` now also turns off `.gitignore` and `ignorePatterns` (1.11.0).
+   - `vp` no longer downloads package managers through `NPM_CONFIG_REGISTRY`; a mirror goes in `VP_PM_REGISTRY` (1.12.0).
+   - `vp lint` reports custom matcher types that do not work with Vitest 5, as an error by default (1.12.0).
 
 The advisory scan stays on for such a change: the scope action marks any change to `bun.lock`, a `package.json`,
 `bunfig.toml` or `patches/` as a dependency change, and `setup` then installs with the scanner.
